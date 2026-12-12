@@ -97,6 +97,21 @@ describe('release regressions', () => {
         expect(JSON.parse(git('show', '2.3.4:package.json')).version).toBe('1.0.0');
     });
 
+    it.each([
+        ['maven', 'pom.xml', '<project><parent><artifactId>parent</artifactId><version>8.0.0</version></parent><version>1.0.0</version></project>'],
+        ['rust', 'Cargo.toml', '# leading comment\n[package]\nname="fixture"\nversion="1.0.0"\n'],
+    ])('bump commits the verified version file for %s', (type, file, original) => {
+        fs.writeFileSync(path.join(dir, file), original);
+        const config = path.join(dir, 'language.yaml');
+        fs.writeFileSync(config, `release-type: ${type}\nskip-changelog: true\n`);
+        runCli('bump', '--path', dir, '--config-path', config);
+        const committed = git('show', `v1.0.1:${file}`);
+        expect(committed).toContain('1.0.1');
+        expect(committed).not.toContain('1.0.0');
+        if (type === 'maven') expect(committed).toContain('<version>8.0.0</version>');
+        else expect(committed).toContain('# leading comment');
+    });
+
     it('accepts configuration for publishing before checking credentials', () => {
         const config = path.join(dir, 'missing.yaml');
         try {

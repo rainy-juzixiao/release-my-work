@@ -30,6 +30,7 @@
   "dependencies": {
     "@eslint/js": "^10.0.1",
     "@octokit/rest": "^21.1.1",
+    "@xmldom/xmldom": "^0.9.12",
     "chalk": "^5.4.1",
     "commander": "^13.1.0",
     "conventional-commits-parser": "^6.1.0",

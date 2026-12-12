@@ -74,6 +74,14 @@ export function getAdapter(releaseType: string): ProjectAdapter {
     return adapter;
 }
 
+/** A missing or silently skipped update must never become a release commit. */
+export async function writeProjectVersion(adapter: ProjectAdapter, root: string, version: string): Promise<void> {
+    await adapter.writeVersion(root, version);
+    if (await adapter.readVersion(root) !== version) {
+        throw new Error(`Project adapter ${adapter.name} did not write the requested version ${version}`);
+    }
+}
+
 export {
     nodeAdapter,
     pythonAdapter,

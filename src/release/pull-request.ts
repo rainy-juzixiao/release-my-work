@@ -5,7 +5,7 @@ import semver from 'semver';
 import type {SimpleGit} from 'simple-git';
 import type {ReleaseConfig} from '#@/config/definitions.js';
 import {openGit, scanGitHistory} from '#@/git.js';
-import {getAdapter} from '#@/project/index.js';
+import {getAdapter, writeProjectVersion} from '#@/project/index.js';
 import {computeNextVersion, versionOptionsFromConfig} from '#@/version.js';
 import {releaseBranch, releaseMarker, releaseVersion} from './metadata.js';
 import {buildNotes, wrapNotes, type NotesApi} from './notes.js';
@@ -183,7 +183,7 @@ export async function runReleasePr(git: SimpleGit, api: ReleasePrApi, cfg: Relea
             throw new Error('Project adapter did not provide version files');
         }
         const artifacts = await planReleaseFiles(work, worker, cfg, version, notes, originalVersionFiles);
-        await adapter.writeVersion(work, version);
+        await writeProjectVersion(adapter, work, version);
         await artifacts.apply();
         const versionFiles = await adapter.getVersionFiles(work);
         const files = [...new Set([...versionFiles, ...artifacts.files])]

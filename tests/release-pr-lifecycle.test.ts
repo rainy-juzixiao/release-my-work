@@ -256,6 +256,12 @@ describe('release PR lifecycle', () => {
         expect(tip()).toBe('');
     });
 
+    it('stops before creating a PR if an adapter silently fails to write the version', async () => {
+        jest.spyOn(nodeAdapter, 'writeVersion').mockResolvedValueOnce(undefined);
+        await expect(run()).rejects.toThrow('did not write the requested version');
+        expect(api.create).not.toHaveBeenCalled();
+        expect(tip()).toBe('');
+    });
 
 
     it('recovers from PR creation failure without regenerating or retagging the branch', async () => {

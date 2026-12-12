@@ -27,7 +27,7 @@ import {scanGitHistory, openGit} from '#@/git';
 import {computeNextVersion, buildVersionCommitMessage, versionOptionsFromConfig} from '#@/version';
 import {defaultConfig} from '#@/config/index.js';
 import {resolveConfig} from '#@/utils/resolve-config.js';
-import {getAdapter} from '#@/project/index.js';
+import {getAdapter, writeProjectVersion} from '#@/project/index.js';
 import {createClient, createReleasePrApi, parseGitHubRemote} from '#@/github';
 import {buildNotes} from '#@/release/notes.js';
 import {planReleaseFiles} from '#@/release/files.js';
@@ -109,7 +109,7 @@ export async function bumpAction(options: BumpOptions): Promise<void> {
                 throw new Error('Project adapter did not provide version files');
             }
             const artifacts = await planReleaseFiles(repoPath, git, cfg, next.newVersion, notes, originalVersionFiles);
-            await adapter.writeVersion(repoPath, next.newVersion);
+            await writeProjectVersion(adapter, repoPath, next.newVersion);
             await artifacts.apply();
             const versionFiles = await adapter.getVersionFiles(repoPath);
 

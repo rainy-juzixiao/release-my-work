@@ -22,61 +22,21 @@
  * SOFTWARE.
  */
 
-import {type ProjectAdapter} from './types.js';
+import {readFile, writeFile} from 'node:fs/promises';
+import type {ProjectAdapter} from './types.js';
+import {readMavenVersion, updateMavenVersion} from './maven-version.js';
 
-/**
- * Maven project adapter.
- *
- * Version is stored in `pom.xml` as:
- *   <project>
- *     <version>1.2.3</version>
- *     ...
- *   </project>
- *
- * NOTE: This uses simple regex because the `version` element inside
- * `<project>` at the top level is what Maven treats as the project
- * version.  For multi-module builds that use `<parent>`, the child's
- * `<parent><version>` may differ — this adapter targets the top-level
- * `<project><version>` only.
- */
 export const mavenAdapter: ProjectAdapter = {
     name: 'Maven',
-
-    async getVersionFiles(projectRoot: string): Promise<string[]> {
-        return [`${projectRoot}/pom.xml`];
+    async getVersionFiles(root) { return [`${root}/pom.xml`]; },
+    async readVersion(root) {
+        try { return readMavenVersion(await readFile(`${root}/pom.xml`, 'utf8')); }
+        catch { return null; }
     },
-
-    async readVersion(projectRoot: string): Promise<string | null> {
-        const {readFileSync, existsSync} = await import('node:fs');
-        const path = `${projectRoot}/pom.xml`;
-        if (!existsSync(path)) {return null;}
-
-        try {
-            const raw = readFileSync(path, 'utf-8');
-            // Match <version> directly under <project> (ignoring parent/child
-            // sections by matching the first bare <version> that appears after
-            // <groupId>/<artifactId> in the project header).
-            const match = raw.match(
-                /<project[\s>][\s\S]*?<groupId>.*?<\/groupId>\s*<artifactId>.*?<\/artifactId>\s*<version>([^<]+)<\/version>/,
-            );
-            return match?.[1]?.trim() ?? null;
-        } catch {
-            return null;
-        }
-    },
-
-    async writeVersion(projectRoot: string, newVersion: string): Promise<void> {
-        const {readFileSync, writeFileSync, existsSync} = await import('node:fs');
-        const path = `${projectRoot}/pom.xml`;
-        if (!existsSync(path)) {return;}
-
-        const raw = readFileSync(path, 'utf-8');
-        // Replace the first <version> that appears right after <artifactId>
-        // (the project version, not a dependency version).
-        const updated = raw.replace(
-            /(<artifactId>.*?<\/artifactId>\s*<version>)[^<]+(<\/version>)/,
-            (_, prefix, suffix) => `${prefix}${newVersion}${suffix}`,
-        );
-        writeFileSync(path, updated, 'utf-8');
+    async writeVersion(root, version) {
+        const file = `${root}/pom.xml`;
+        const original = await readFile(file, 'utf8');
+        const updated = updateMavenVersion(original, version);
+        if (updated !== original) { await writeFile(file, updated, 'utf8'); }
     },
 };
