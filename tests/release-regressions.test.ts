@@ -1,0 +1,107 @@
+import {execFileSync} from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {openGit} from '#@/git.js';
+
+const root = path.resolve(__dirname, '..');
+const cli = path.join(root, 'src/index.ts');
+
+function runCli(...args: string[]): string {
+    return execFileSync(process.execPath, [require.resolve('tsx/cli'), cli, ...args], {
+        cwd: root,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+    });
+}
+
+describe('release regressions', () => {
+    let dir: string;
+    const git = (...args: string[]): string => execFileSync('git', args, {
+        cwd: dir,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
+
+    beforeEach(() => {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'release-regression-'));
+        git('init', '--initial-branch=main');
+        git('config', 'user.name', 'rainy-juzixiao');
+        git('config', 'user.email', 'test@example.com');
+        fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({name: 'fixture', version: '1.0.0'}));
+        git('add', 'package.json');
+        git('commit', '-m', 'chore: initialize fixture');
+        git('tag', 'v1.0.0');
+        git('commit', '--allow-empty', '-m', 'fix: correct release behavior');
+    });
+
+    afterEach(() => fs.rmSync(dir, {recursive: true, force: true}));
+
+    it('reports the package version', () => {
+        const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+        expect(runCli('--version').trim()).toBe(pkg.version);
+    });
+
+    it('commits the updated version before tagging, leaving unrelated files alone', () => {
+        fs.writeFileSync(path.join(dir, 'unrelated.txt'), 'keep me');
+        runCli('bump', '--path', dir);
+        expect(JSON.parse(git('show', 'v1.0.1:package.json')).version).toBe('1.0.1');
+        expect(git('status', '--porcelain')).toBe('?? unrelated.txt');
+    });
+
+    it('does not modify files, commits, or tags in dry-run mode', () => {
+        const head = git('rev-parse', 'HEAD');
+        const pkg = fs.readFileSync(path.join(dir, 'package.json'), 'utf8');
+        for (const command of ['bump', 'auto']) {
+            runCli(command, '--path', dir, '--dry-run');
+        }
+        expect(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).toBe(pkg);
+        expect(git('rev-parse', 'HEAD')).toBe(head);
+        expect(git('tag')).toBe('v1.0.0');
+    });
+
+    it('auto commits the new version before pushing and preserves origin on push failure', () => {
+        const remote = path.join(dir, 'missing-remote.git');
+        git('remote', 'add', 'origin', remote);
+        expect(() => runCli('auto', '--path', dir, '--owner', 'example', '--repo', 'fixture',
+            '--token', 'test-only-token')).toThrow();
+        expect(JSON.parse(git('show', 'v1.0.1:package.json')).version).toBe('1.0.1');
+        expect(git('remote', 'get-url', 'origin')).toBe(remote);
+        expect(fs.readFileSync(path.join(dir, '.git/config'), 'utf8')).not.toContain('test-only-token');
+    });
+
+    it('uses the configured adapter and version override', () => {
+        const config = path.join(dir, 'release.yaml');
+        fs.writeFileSync(config, 'release-type: simple\nrelease-as: 2.3.4\ninclude-v-in-tag: false\n');
+        runCli('bump', '--path', dir, '--config-path', config);
+        expect(git('show', '2.3.4:VERSION')).toBe('2.3.4');
+        expect(JSON.parse(git('show', '2.3.4:package.json')).version).toBe('1.0.0');
+    });
+
+    it('accepts configuration for publishing before checking credentials', () => {
+        const config = path.join(dir, 'missing.yaml');
+        try {
+            runCli('release-publish', '--path', dir, '--config-path', config);
+            throw new Error('Expected missing configuration to fail');
+        } catch (error) {
+            const stderr = String((error as {stderr?: string}).stderr);
+            expect(stderr).toContain('ENOENT');
+            expect(stderr).not.toContain('unknown option');
+        }
+    });
+
+    it('keeps authentication out of repository config on success and failure', async () => {
+        git('remote', 'add', 'origin', 'https://github.com/example/fixture.git');
+        git('config', 'http.https://github.com/.extraheader', 'AUTHORIZATION: old');
+        const before = fs.readFileSync(path.join(dir, '.git/config'), 'utf8');
+        const authenticated = openGit(dir, 'test-only-token');
+        const headers = await authenticated.raw(['config', '--get-all', 'http.https://github.com/.extraheader']);
+        expect(headers.trim().split('\n').at(-1)).toBe(
+            `AUTHORIZATION: basic ${Buffer.from('x-access-token:test-only-token').toString('base64')}`,
+        );
+        await expect(authenticated.raw(['rev-parse', '--verify', 'missing-ref'])).rejects.toThrow();
+        expect(fs.readFileSync(path.join(dir, '.git/config'), 'utf8')).toBe(before);
+        expect(git('remote', 'get-url', 'origin')).toBe('https://github.com/example/fixture.git');
+        expect(git('config', '--get-all', 'http.https://github.com/.extraheader')).toBe('AUTHORIZATION: old');
+    });
+});

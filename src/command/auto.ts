@@ -95,29 +95,17 @@ export async function autoAction(options: AutoOptions): Promise<void> {
             return;
         }
 
-        const git = openGit(options.path);
         const repoPath = options.path ?? process.cwd();
         const msg = buildVersionCommitMessage(next.newVersion, next.bump);
 
         const token = options.token !== undefined && options.token !== null && options.token !== ''
             ? options.token
             : (process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN);
-        if (token !== undefined && token !== null && token !== '') {
-            const remotes = await git.getRemotes(true);
-            const origin = remotes.find(r => r.name === 'origin');
-            if (origin !== undefined && origin !== null) {
-                const pushUrl = origin.refs.push !== undefined && origin.refs.push !== null && origin.refs.push !== ''
-                    ? origin.refs.push
-                    : origin.refs.fetch;
-                const authedUrl = pushUrl.replace('https://', `https://x-access-token:${token}@`);
-                if (authedUrl !== pushUrl) {
-                    await git.remote(['set-url', 'origin', authedUrl]);
-                }
-            }
-        }
+        const git = openGit(options.path, token);
 
         // Use the project adapter to determine which files to stage
         const adapter = getAdapter(cfg.releaseType);
+        await adapter.writeVersion(repoPath, next.newVersion);
         const versionFiles = await adapter.getVersionFiles(repoPath);
 
         // Stage version files plus extraFiles from config

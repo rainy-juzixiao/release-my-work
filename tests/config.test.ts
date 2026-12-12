@@ -114,47 +114,48 @@ describe('loadConfigFromYaml', () => {
         expect(config.github.signoff).toBe('Test Bot <bot@example.com>');
     });
 
-    it('should keep defaults for kebab-case keys that do not match', () => {
+    it('should apply kebab-case configuration keys', () => {
         const config = loadConfigFromYaml(fixturePath('valid-config.yaml'));
 
         expect(config.releaseType).toBe('node');
-        expect(config.packageName).toBe('release-my-work');
-        expect(config.includeVInTag).toBe(true);
-        expect(config.bumpMinorPreMajor).toBe(true);
-        expect(config.bumpPatchForMinorPreMajor).toBe(false);
-        expect(config.releaseAs).toBe('');
-        expect(config.prereleaseType).toBe('');
-        expect(config.changelogPath).toBe('CHANGELOG.md');
-        expect(config.changelogType).toBe('default');
-        expect(config.changelogHost).toBe('https://github.com');
-        expect(config.extraFiles).toEqual([]);
-        expect(config.releaseSearchDepth).toBe(400);
-        expect(config.commitSearchDepth).toBe(500);
-        expect(config.sequentialCalls).toBe(false);
-        expect(config.skipLabeling).toBe(false);
+        expect(config.packageName).toBe('my-package');
+        expect(config.includeVInTag).toBe(false);
+        expect(config.bumpMinorPreMajor).toBe(false);
+        expect(config.bumpPatchForMinorPreMajor).toBe(true);
+        expect(config.releaseAs).toBe('2.0.0');
+        expect(config.prereleaseType).toBe('rc');
+        expect(config.changelogPath).toBe('CHANGES.md');
+        expect(config.changelogType).toBe('github');
+        expect(config.changelogHost).toBe('https://git.example.com');
+        expect(config.extraFiles).toEqual(['README.md', 'package.json']);
+        expect(config.releaseSearchDepth).toBe(100);
+        expect(config.commitSearchDepth).toBe(200);
+        expect(config.sequentialCalls).toBe(true);
+        expect(config.skipLabeling).toBe(true);
     });
 
-    it('should keep defaults for pull-request (kebab-case key, no match)', () => {
+    it('should apply nested pull-request configuration', () => {
         const config = loadConfigFromYaml(fixturePath('valid-config.yaml'));
 
         expect(config.pullRequest.titlePattern).toBe(
-            'chore${scope}: ${version}',
+            'release: ${version}',
         );
-        expect(config.pullRequest.header).toBe('');
-        expect(config.pullRequest.footer).toBe('');
-        expect(config.pullRequest.draft).toBe(false);
-        expect(config.pullRequest.labels).toEqual(['autorelease: pending']);
+        expect(config.pullRequest.header).toBe("## What's New\n\n");
+        expect(config.pullRequest.footer).toBe('---\n');
+        expect(config.pullRequest.draft).toBe(true);
+        expect(config.pullRequest.labels).toEqual(['release']);
         expect(config.pullRequest.releaseLabel).toEqual({
             autorelease: 'tagged',
+            custom: 'shipped',
         });
-        expect(config.pullRequest.skipLabel).toBe('');
-        expect(config.pullRequest.date).toBe(true);
+        expect(config.pullRequest.skipLabel).toBe('wip');
+        expect(config.pullRequest.date).toBe(false);
     });
 
-    it('should keep defaults for changelog-sections (kebab-case key)', () => {
+    it('should replace changelog sections from kebab-case configuration', () => {
         const config = loadConfigFromYaml(fixturePath('valid-config.yaml'));
 
-        expect(config.changelogSections).toHaveLength(11);
+        expect(config.changelogSections).toHaveLength(2);
         expect(config.changelogSections[0]).toEqual({
             type: 'feat',
             section: 'Features',
@@ -162,17 +163,23 @@ describe('loadConfigFromYaml', () => {
         });
     });
 
-    it('should keep defaults for skip-github-release (kebab-case nested key)', () => {
+    it('should apply skip-github-release with its GitHub acronym', () => {
         const config = loadConfigFromYaml(fixturePath('valid-config.yaml'));
 
-        expect(config.github.skipGitHubRelease).toBe(false);
+        expect(config.github.skipGitHubRelease).toBe(true);
+    });
+
+    it('should preserve user-defined release label keys with hyphens', () => {
+        withTempYaml('pull-request:\n  release-label:\n    my-release: shipped\n', yamlPath => {
+            expect(loadConfigFromYaml(yamlPath).pullRequest.releaseLabel['my-release']).toBe('shipped');
+        });
     });
 
     it('should keep defaults when partial YAML does not override them', () => {
         const config = loadConfigFromYaml(fixturePath('partial-config.yaml'));
 
         expect(config.releaseType).toBe('node');
-        expect(config.packageName).toBe('release-my-work');
+        expect(config.packageName).toBe('partial-pkg');
         expect(config.bumpMinorPreMajor).toBe(true);
         expect(config.pullRequest.labels).toEqual(['autorelease: pending']);
     });

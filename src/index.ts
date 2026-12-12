@@ -25,6 +25,7 @@
  */
 
 import {Command} from 'commander';
+import {createRequire} from 'node:module';
 
 import {scanAction} from '#@/command/scan.js';
 import {bumpAction} from '#@/command/bump.js';
@@ -38,11 +39,12 @@ import {releasePublishAction} from '#@/command/release-publish.js';
 //       CLI flags take precedence over file config.
 
 const program: Command = new Command();
+const {version} = createRequire(import.meta.url)('../package.json') as {version: string};
 
 program
     .name('release-my-work')
     .description('Scan git history for Conventional Commits, bump version, and create GitHub Pull Requests')
-    .version('1.0.0');
+    .version(version);
 
 program
     .command('scan')
@@ -97,6 +99,7 @@ program
 program
     .command('release-publish')
     .description('Tag, generate changelog, and create a GitHub Release after a PR merge')
+    .option('-c, --config-path <path>', 'Path to config file')
     .option('-v, --ver <version>', 'Version to publish (auto-detected from last merged release/ branch if omitted)')
     .option('-t, --token <token>', 'GitHub token (defaults to GH_TOKEN or GITHUB_TOKEN env)')
     .option('-r, --repo <repo>', 'GitHub repo in owner/repo format (defaults to GITHUB_REPOSITORY env)')

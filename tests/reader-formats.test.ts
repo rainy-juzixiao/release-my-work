@@ -157,8 +157,8 @@ describe('loadConfigFromTs', () => {
 describe('loadConfig (sync auto-detection)', () => {
     it('should detect .yaml', () => {
         const config = loadConfig(fixturePath('valid-config.yaml'));
-        expect(config.packageName).toBe('release-my-work'); // kebab → no match
-        expect(config.versioning).toBe('always-bump-patch'); // camelCase → match
+        expect(config.packageName).toBe('my-package');
+        expect(config.versioning).toBe('always-bump-patch');
     });
 
     it('should detect .yml', () => {

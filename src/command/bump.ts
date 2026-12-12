@@ -92,6 +92,7 @@ export async function bumpAction(options: BumpOptions): Promise<void> {
             // Use the project adapter to determine which files to stage
             // (e.g. package.json for Node, Cargo.toml for Rust, etc.)
             const adapter = getAdapter(cfg.releaseType);
+            await adapter.writeVersion(repoPath, next.newVersion);
             const versionFiles = await adapter.getVersionFiles(repoPath);
 
             // Also stage any extra files the user configured

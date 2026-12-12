@@ -44,21 +44,24 @@ jobs:
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ secrets.PAT_TOKEN }}
-        run: node dist/index.js release-pr
+        run: node dist/index.js release-pr --config-path config.yaml
 
       - name: Extract version from merged PR branch
         id: version
-        if: github.event_name == 'pull_request' && github.event.pull_request.merged == true
+        if: github.event_name == 'pull_request' && github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release/')
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
         run: |
-          BRANCH="${{ github.event.pull_request.head.ref }}"
           echo "version=${BRANCH#release/}" >> "$GITHUB_OUTPUT"
 
       - name: Create tag, changelog, release & delete branch
-        if: github.event_name == 'pull_request' && github.event.pull_request.merged == true
+        if: github.event_name == 'pull_request' && github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release/')
         env:
           GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
         run: |
           node dist/index.js release-publish \
-            --ver ${{ steps.version.outputs.version }} \
+            --config-path config.yaml \
+            --ver "$RELEASE_VERSION" \
             --base main

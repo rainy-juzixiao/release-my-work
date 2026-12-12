@@ -58,7 +58,7 @@ export async function releasePrAction(options: ReleasePrOptions): Promise<void> 
     const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
 
     try {
-        const git = openGit(options.path);
+        const git = openGit(options.path, token);
 
         let owner = options.owner;
         let repo = options.repo;
@@ -273,21 +273,6 @@ export async function releasePrAction(options: ReleasePrOptions): Promise<void> 
             : '';
 
         const prBody = `${header}\n## ${ver}${dateLine}\n\n### Changelog\n\n${commitLog}${footer}\n\n---\nThis pull request was created by \`release-my-work\`.\n\n:warning: **After approval and merge**, the publish workflow will automatically create the git tag \`v${ver}\` and a GitHub Release.`;
-
-        const remotes = await git.getRemotes(true);
-        const originRemote = remotes.find(r => r.name === 'origin');
-        if (originRemote !== undefined && originRemote !== null) {
-            const pushUrl = originRemote.refs.push !== undefined && originRemote.refs.push !== null && originRemote.refs.push !== ''
-                ? originRemote.refs.push
-                : originRemote.refs.fetch;
-            const authedUrl = pushUrl.replace(
-                'https://',
-                `https://x-access-token:${token}@`,
-            );
-            if (authedUrl !== pushUrl) {
-                await git.remote(['set-url', 'origin', authedUrl]);
-            }
-        }
 
         const currentBranch = (await git.raw(['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
 

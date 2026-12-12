@@ -60,7 +60,7 @@ export async function releasePublishAction(options: ReleasePublishOptions): Prom
     const [owner, repoName] = repo.split('/');
 
     try {
-        const git = openGit(options.path);
+        const git = openGit(options.path, token);
 
         // Ensure we're on the base branch (e.g. main) for publishing.
         const baseBranch = options.base ?? 'main';
@@ -70,17 +70,6 @@ export async function releasePublishAction(options: ReleasePublishOptions): Prom
                 console.log(chalk.dim(`Currently on '${currentRef}'. Switching to '${baseBranch}'...`));
                 await git.fetch(['origin', baseBranch]);
                 await git.raw(['checkout', '-B', baseBranch, `origin/${baseBranch}`]);
-                if (token !== undefined && token !== null && token !== '') {
-                    const remotes = await git.getRemotes(true);
-                    const originRemote = remotes.find(r => r.name === 'origin');
-                    if (originRemote !== undefined && originRemote !== null) {
-                        const pushUrl = originRemote.refs.push ?? originRemote.refs.fetch;
-                        const authedUrl = pushUrl.replace('https://', `https://x-access-token:${token}@`);
-                        if (authedUrl !== pushUrl) {
-                            await git.remote(['set-url', 'origin', authedUrl]);
-                        }
-                    }
-                }
             }
         } catch {
             console.log(chalk.yellow(`Could not switch to '${baseBranch}', continuing with current branch.`));

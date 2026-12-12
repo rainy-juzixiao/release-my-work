@@ -45,8 +45,19 @@ export interface GitScanResult {
     currentBranch: string;
 }
 
-export function openGit(repoPath?: string): SimpleGit {
-    return createSimpleGit(repoPath ?? process.cwd());
+export function openGit(repoPath?: string, token?: string): SimpleGit {
+    // Git's per-command config never changes .git/config or the remote URL.
+    // Scope the header to GitHub HTTPS and clear inherited headers first
+    // (e.g. actions/checkout auth), so exactly one credential is sent.
+    const header = 'http.https://github.com/.extraheader';
+    const config = token !== undefined && token !== '' ? [
+        `${header}=`,
+        `${header}=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString('base64')}`,
+    ] : [];
+    return createSimpleGit({
+        baseDir: repoPath ?? process.cwd(),
+        config,
+    });
 }
 
 export async function getLatestTag(git: SimpleGit): Promise<string | null> {
