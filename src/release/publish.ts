@@ -1,7 +1,7 @@
 import semver from 'semver';
 import type {SimpleGit} from 'simple-git';
 import type {ReleaseConfig} from '#@/config/definitions.js';
-import {scanGitHistory} from '#@/git.js';
+import {scanReleaseHistory} from '#@/git.js';
 import {releaseVersion} from './metadata.js';
 import {buildNotes, reviewedNotes, type NotesApi} from './notes.js';
 
@@ -65,11 +65,15 @@ async function findCandidate(api: PublishApi, options: PublishOptions, cfg: Rele
     const perPage = Math.min(100, cfg.releaseSearchDepth);
     for (let page = 1; searched < cfg.releaseSearchDepth; page++) {
         const numbers = await api.listPullRequests(options.base, undefined, page, perPage);
-        for (const number of numbers.slice(0, cfg.releaseSearchDepth - searched)) {
-            const pr = await api.getPullRequest(number);
-            searched++;
-            if (matches(pr)) {
-                candidates.push(pr);
+        const selected = numbers.slice(0, cfg.releaseSearchDepth - searched);
+        const concurrency = cfg.sequentialCalls ? 1 : 5;
+        for (let index = 0; index < selected.length; index += concurrency) {
+            const details = await Promise.all(selected.slice(index, index + concurrency).map(number => api.getPullRequest(number)));
+            searched += details.length;
+            for (const pr of details) {
+                if (matches(pr)) {
+                    candidates.push(pr);
+                }
             }
         }
         if (numbers.length < perPage) {
@@ -135,7 +139,7 @@ export async function publishRelease(git: SimpleGit, api: PublishApi, cfg: Relea
     let release = cfg.github.skipGitHubRelease ? null : await api.getRelease(tag);
     let body = reviewedNotes(pr.body);
     if (body === null) {
-        const scan = await scanGitHistory({repoPath: options.repoPath, to: sha, excludeTag: tag});
+        const scan = await scanReleaseHistory({repoPath: options.repoPath, to: sha, excludeTag: tag}, cfg.commitSearchDepth);
         body = await buildNotes(scan.commits, cfg,
             {version, tag, target: sha, previousTag: scan.latestTag, repo: options.repo}, api);
     }

@@ -23,7 +23,7 @@
  */
 
 import chalk from 'chalk';
-import {scanGitHistory, openGit} from '#@/git';
+import {scanReleaseHistory, openGit} from '#@/git';
 import {computeNextVersion, buildVersionCommitMessage, versionOptionsFromConfig} from '#@/version';
 import {defaultConfig} from '#@/config/index.js';
 import {resolveConfig} from '#@/utils/resolve-config.js';
@@ -50,7 +50,7 @@ export async function bumpAction(options: BumpOptions): Promise<void> {
             cfg = defaultConfig;
         }
 
-        const result = await scanGitHistory({repoPath: options.path});
+        const result = await scanReleaseHistory({repoPath: options.path}, cfg.commitSearchDepth);
 
         if (result.latestTag === undefined || result.latestTag === null || result.latestTag === '') {
             console.log(chalk.yellow('No semver tag found — treating as initial release.'));

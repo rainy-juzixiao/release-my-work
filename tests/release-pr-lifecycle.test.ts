@@ -263,6 +263,20 @@ describe('release PR lifecycle', () => {
         expect(tip()).toBe('');
     });
 
+    it('honors commit-search-depth without making a decision from incomplete history', async () => {
+        pushMain('feat!: important older or newer change');
+        const cfg = config(); cfg.commitSearchDepth = 1;
+        await expect(run(cfg)).rejects.toThrow('commit-search-depth exhausted');
+        expect(api.create).not.toHaveBeenCalled();
+        expect(tip()).toBe('');
+    });
+
+    it('reports unsupported fork mode before touching GitHub or branches', async () => {
+        const cfg = config(); cfg.github.fork = true;
+        await expect(run(cfg)).rejects.toThrow('github.fork is not supported');
+        expect(api.list).not.toHaveBeenCalled();
+        expect(tip()).toBe('');
+    });
 
     it('recovers from PR creation failure without regenerating or retagging the branch', async () => {
         api.create.mockRejectedValueOnce(new Error('API unavailable'));

@@ -6,7 +6,7 @@ import {parseCommit} from '#@/conventional.js';
 import {computeNextVersion, versionOptionsFromConfig} from '#@/version.js';
 import {defaultConfig} from '#@/config/definitions.js';
 import {nodeAdapter} from '#@/project/node.js';
-import {getLatestTag, openGit, scanGitHistory} from '#@/git.js';
+import {getLatestTag, openGit, scanGitHistory, scanReleaseHistory} from '#@/git.js';
 
 const commit = (raw: string) => parseCommit(raw, 'abc123')!;
 
@@ -137,6 +137,18 @@ describe('release files and history', () => {
             git('commit', '--allow-empty', '-m', 'fix: included');
             expect((await scanGitHistory({repoPath: dir, maxCount: 500})).commits).toHaveLength(1);
             await expect(scanGitHistory({repoPath: dir, maxCount: 0})).rejects.toThrow('positive integer');
+        });
+
+        it('distinguishes limited previews from complete release history', async () => {
+            git('commit', '--allow-empty', '-m', 'feat!: older breaking change');
+            git('commit', '--allow-empty', '-m', 'fix: recent fix');
+            const scan = await scanGitHistory({repoPath: dir, maxCount: 1});
+            expect(scan.commits).toHaveLength(1);
+            expect(scan.truncated).toBe(true);
+            await expect(scanReleaseHistory({repoPath: dir}, 1)).rejects.toThrow('commit-search-depth');
+            const complete = await scanReleaseHistory({repoPath: dir}, 2);
+            expect(complete.truncated).toBe(false);
+            expect(complete.commits).toHaveLength(2);
         });
 
         it('resolves tags and history against an explicit end ref', async () => {

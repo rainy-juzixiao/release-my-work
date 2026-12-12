@@ -59,6 +59,9 @@ export async function scanAction(options: ScanOptions): Promise<void> {
         console.log(chalk.bold(`Branch: ${result.currentBranch}`));
         console.log(chalk.bold(`Latest tag: ${result.latestTag ?? '(none)'}`));
         console.log(chalk.bold(`Conventional commits found: ${result.commits.length}\n`));
+        if (result.truncated) {
+            console.log(chalk.yellow('History was truncated by the scan limit.'));
+        }
 
         {
             console.log();

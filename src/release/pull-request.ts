@@ -4,7 +4,7 @@ import path from 'node:path';
 import semver from 'semver';
 import type {SimpleGit} from 'simple-git';
 import type {ReleaseConfig} from '#@/config/definitions.js';
-import {openGit, scanGitHistory} from '#@/git.js';
+import {openGit, scanReleaseHistory} from '#@/git.js';
 import {getAdapter, writeProjectVersion} from '#@/project/index.js';
 import {computeNextVersion, versionOptionsFromConfig} from '#@/version.js';
 import {releaseBranch, releaseMarker, releaseVersion} from './metadata.js';
@@ -87,6 +87,9 @@ async function managedPrs(api: ReleasePrApi, cfg: ReleaseConfig, options: Releas
 /** Prepare an isolated version commit and update the same PR as its version changes. */
 export async function runReleasePr(git: SimpleGit, api: ReleasePrApi, cfg: ReleaseConfig,
     options: ReleasePrRunOptions): Promise<ReleasePrResult> {
+    if (cfg.github.fork) {
+        throw new Error('github.fork is not supported yet; release PR creation requires direct access to the repository');
+    }
     const baseRef = `refs/heads/${options.base}`;
     if ((await git.raw(['check-ref-format', '--normalize', baseRef])).trim() !== baseRef) {
         throw new Error('Invalid base branch');
@@ -119,7 +122,7 @@ export async function runReleasePr(git: SimpleGit, api: ReleasePrApi, cfg: Relea
     }
     const ref = options.dryRun === true ? baseRef : `refs/remotes/origin/${options.base}`;
     const baseSha = (await git.raw(['rev-parse', `${ref}^{commit}`])).trim();
-    const scan = await scanGitHistory({repoPath: options.repoPath, to: baseSha});
+    const scan = await scanReleaseHistory({repoPath: options.repoPath, to: baseSha}, cfg.commitSearchDepth);
     const next = computeNextVersion(scan.latestTag, scan.commits, versionOptionsFromConfig(cfg));
     if (next === null) {
         return {status: 'unchanged', message: 'No version bump warranted.'};

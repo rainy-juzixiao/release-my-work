@@ -203,6 +203,22 @@ describe('verified and resumable release publishing', () => {
         expect(api.listPullRequests).toHaveBeenCalledWith('main', undefined, 1, 2);
     });
 
+    it.each([true, false])('honors sequential-calls=%s for independent PR lookups', async sequentialCalls => {
+        const config = cfg(); config.sequentialCalls = sequentialCalls;
+        api.listPullRequests.mockResolvedValue([40, 41, 42, 43, 44, 45, 46]);
+        let active = 0;
+        let maximum = 0;
+        api.getPullRequest.mockImplementation(async number => {
+            active++;
+            maximum = Math.max(maximum, active);
+            await Promise.resolve();
+            active--;
+            return {...pr, number, merged: number === 42};
+        });
+        await publishRelease(openGit(repoPath), api, config, {...options(), pullNumber: undefined});
+        expect(maximum).toBe(sequentialCalls ? 1 : 5);
+    });
+
     it('selects the most recently merged PR rather than the most recently edited one', async () => {
         api.listPullRequests.mockResolvedValue([41, 42]);
         api.getPullRequest.mockImplementation(async number => ({...pr, number,

@@ -46,6 +46,8 @@ export interface GitScanResult {
     latestTag: string | null;
     /** The current branch name */
     currentBranch: string;
+    /** More history exists than the requested limit. */
+    truncated: boolean;
 }
 
 export function openGit(repoPath?: string, token?: string): SimpleGit {
@@ -98,16 +100,18 @@ export async function scanGitHistory(options: GitScanOptions = {}): Promise<GitS
         logRange = options.to !== undefined ? [options.to] : [];
     }
     if (options.maxCount !== undefined && options.maxCount !== null) {
-        if (!Number.isInteger(options.maxCount) || options.maxCount <= 0) {
+        if (!Number.isSafeInteger(options.maxCount) || options.maxCount <= 0 || options.maxCount >= Number.MAX_SAFE_INTEGER) {
             throw new Error('maxCount must be a positive integer');
         }
-        logRange.push(`--max-count=${options.maxCount}`);
+        logRange.push(`--max-count=${options.maxCount + 1}`);
     }
 
     const log: LogResult = await git.log(logRange);
     const commits: ConventionalCommit[] = [];
 
-    for (const entry of log.all) {
+    const truncated = options.maxCount !== undefined && log.all.length > options.maxCount;
+    const entries = options.maxCount === undefined ? log.all : log.all.slice(0, options.maxCount);
+    for (const entry of entries) {
         const raw = entry.body === '' ? entry.message : `${entry.message}\n\n${entry.body}`;
         const parsed: ConventionalCommit | null = parseCommit(raw, entry.hash);
         if (parsed !== null && parsed !== undefined) {
@@ -115,5 +119,14 @@ export async function scanGitHistory(options: GitScanOptions = {}): Promise<GitS
         }
     }
 
-    return { commits, latestTag, currentBranch };
+    return { commits, latestTag, currentBranch, truncated };
+}
+
+/** Release decisions require the complete range, never a silently truncated one. */
+export async function scanReleaseHistory(options: GitScanOptions, depth: number): Promise<GitScanResult> {
+    const result = await scanGitHistory({...options, maxCount: depth});
+    if (result.truncated) {
+        throw new Error('commit-search-depth exhausted before the release boundary; increase commit-search-depth');
+    }
+    return result;
 }
