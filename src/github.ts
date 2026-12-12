@@ -27,6 +27,11 @@ import type {ReleasePrApi} from '#@/release/pull-request.js';
 
 export function createReleasePrApi(client: Octokit, owner: string, repo: string): ReleasePrApi {
     return {
+        async generateNotes(input) {
+            const {data} = await client.rest.repos.generateReleaseNotes({owner, repo, tag_name: input.tag,
+                target_commitish: input.target, previous_tag_name: input.previousTag});
+            return data.body;
+        },
         async list(base, page, perPage) {
             const {data} = await client.rest.pulls.list({owner, repo, base, page, per_page: perPage,
                 state: 'all', sort: 'updated', direction: 'desc'});
@@ -67,6 +72,11 @@ export function createReleasePrApi(client: Octokit, owner: string, repo: string)
 
 export function createPublishApi(client: Octokit, owner: string, repo: string): PublishApi {
     return {
+        async generateNotes(input) {
+            const {data} = await client.rest.repos.generateReleaseNotes({owner, repo, tag_name: input.tag,
+                target_commitish: input.target, previous_tag_name: input.previousTag});
+            return data.body;
+        },
         async listPullRequests(base, head, page, perPage) {
             const response = await client.rest.pulls.list({owner, repo, base, head, page,
                 per_page: perPage, state: 'closed', sort: 'updated', direction: 'desc'});

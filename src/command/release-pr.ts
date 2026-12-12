@@ -67,7 +67,7 @@ export async function releasePrAction(options: ReleasePrOptions): Promise<void> 
         let api: ReleasePrApi;
         if (options.dryRun === true) {
             const unused = async (): Promise<never> => { throw new Error('Dry-run must not call GitHub'); };
-            api = {list: unused, create: unused, update: unused, addLabels: unused, isPublished: unused};
+            api = {list: unused, create: unused, update: unused, addLabels: unused, isPublished: unused, generateNotes: unused};
         } else {
             if (owner === undefined || repo === undefined) {
                 throw new Error('GitHub owner and repository are required');

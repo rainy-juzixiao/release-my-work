@@ -54,6 +54,19 @@ describe('release regressions', () => {
         expect(git('status', '--porcelain')).toBe('?? unrelated.txt');
     });
 
+    it('bump updates extra files and changelog without including pre-staged user work', () => {
+        fs.writeFileSync(path.join(dir, 'metadata.json'), '{"version":"1.0.0"}');
+        fs.writeFileSync(path.join(dir, 'user.txt'), 'staged user change');
+        git('add', 'user.txt');
+        const config = path.join(dir, 'release.yaml');
+        fs.writeFileSync(config, 'extra-files:\n  - metadata.json\n');
+        runCli('bump', '--path', dir, '--config-path', config);
+        expect(JSON.parse(git('show', 'v1.0.1:metadata.json')).version).toBe('1.0.1');
+        expect(git('show', 'v1.0.1:CHANGELOG.md')).toContain('correct release behavior');
+        expect(git('status', '--porcelain')).toContain('A  user.txt');
+        expect(git('ls-tree', '--name-only', 'v1.0.1')).not.toContain('user.txt');
+    });
+
     it('does not modify files, commits, or tags in dry-run mode', () => {
         const head = git('rev-parse', 'HEAD');
         const pkg = fs.readFileSync(path.join(dir, 'package.json'), 'utf8');

@@ -7,6 +7,7 @@ import {defaultConfig} from '#@/config/definitions.js';
 import {nodeAdapter} from '#@/project/node.js';
 import {releaseBranch, releaseMarker, releaseVersion} from '#@/release/metadata.js';
 import {runReleasePr, type ManagedPullRequest, type PrContent, type ReleasePrApi} from '#@/release/pull-request.js';
+import {reviewedNotes, type NotesRequest} from '#@/release/notes.js';
 
 jest.setTimeout(20000);
 
@@ -63,6 +64,7 @@ describe('release PR lifecycle', () => {
                 pr.labels = [...new Set([...pr.labels, ...labels])];
             }),
             isPublished: jest.fn(async (_tag: string, _skip: boolean) => true),
+            generateNotes: jest.fn(async (_request: NotesRequest) => 'Generated GitHub notes'),
         };
     });
     afterEach(() => {
@@ -87,6 +89,39 @@ describe('release PR lifecycle', () => {
         expect(JSON.parse(git('show', 'FETCH_HEAD:package.json')).version).toBe('1.0.1');
         expect(JSON.parse(git('show', 'FETCH_HEAD:package-lock.json')).version).toBe('1.0.1');
         expect(git('show', '--format=%an|%cn', '--no-patch', 'FETCH_HEAD')).toBe('rainy-juzixiao|rainy-juzixiao');
+        expect(git('show', 'FETCH_HEAD:CHANGELOG.md').trim()).toBe(`# Changelog\n\n${reviewedNotes(prs[0].body)}`);
+    });
+
+    it('uses GitHub notes in both the PR and changelog and actually updates extra files', async () => {
+        fs.writeFileSync(path.join(dir, 'metadata.json'), '{"version":"1.0.0","keep":"untouched"}');
+        fs.writeFileSync(path.join(dir, 'version.txt'), 'version=1.0.0 # x-release-please-version\n');
+        git('add', 'metadata.json', 'version.txt'); git('commit', '-m', 'chore: extra version files'); git('push', 'origin', 'main');
+        const cfg = config(); cfg.changelogType = 'github'; cfg.extraFiles = ['metadata.json', 'version.txt'];
+        const expectedBase = git('rev-parse', 'HEAD');
+        await run(cfg);
+        expect(api.generateNotes).toHaveBeenCalledWith({tag: 'v1.0.1', target: expectedBase, previousTag: 'v1.0.0'});
+        expect(reviewedNotes(prs[0].body)).toContain('Generated GitHub notes');
+        git('fetch', '--no-tags', 'origin', `refs/heads/${branch}`);
+        expect(git('show', 'FETCH_HEAD:CHANGELOG.md')).toContain('Generated GitHub notes');
+        expect(JSON.parse(git('show', 'FETCH_HEAD:metadata.json'))).toEqual({version: '1.0.1', keep: 'untouched'});
+        expect(git('show', 'FETCH_HEAD:version.txt')).toContain('version=1.0.1');
+        expect(fs.readFileSync(path.join(dir, 'version.txt'), 'utf8')).toContain('version=1.0.0');
+    });
+
+    it('can skip changelog files while retaining reviewed release notes', async () => {
+        const cfg = config(); cfg.skipChangelog = true;
+        await run(cfg);
+        git('fetch', '--no-tags', 'origin', `refs/heads/${branch}`);
+        expect(git('ls-tree', '--name-only', 'FETCH_HEAD')).not.toContain('CHANGELOG.md');
+        expect(reviewedNotes(prs[0].body)).toContain('released bug fix');
+    });
+
+    it('fails GitHub note generation before creating or pushing a release branch', async () => {
+        const cfg = config(); cfg.changelogType = 'github';
+        api.generateNotes.mockRejectedValueOnce(new Error('notes API failure'));
+        await expect(run(cfg)).rejects.toThrow('notes API failure');
+        expect(api.create).not.toHaveBeenCalled();
+        expect(tip()).toBe('');
     });
 
     it('reuses the same PR and branch when a feature changes the planned version', async () => {
@@ -220,6 +255,8 @@ describe('release PR lifecycle', () => {
         expect(api.create).not.toHaveBeenCalled();
         expect(tip()).toBe('');
     });
+
+
 
     it('recovers from PR creation failure without regenerating or retagging the branch', async () => {
         api.create.mockRejectedValueOnce(new Error('API unavailable'));

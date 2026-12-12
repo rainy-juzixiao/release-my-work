@@ -8,6 +8,8 @@ import {openGit, scanGitHistory} from '#@/git.js';
 import {getAdapter} from '#@/project/index.js';
 import {computeNextVersion, versionOptionsFromConfig} from '#@/version.js';
 import {releaseBranch, releaseMarker, releaseVersion} from './metadata.js';
+import {buildNotes, wrapNotes, type NotesApi} from './notes.js';
+import {planReleaseFiles} from './files.js';
 
 export interface ManagedPullRequest {
     number: number;
@@ -30,7 +32,7 @@ export interface PrContent {
     draft: boolean;
 }
 
-export interface ReleasePrApi {
+export interface ReleasePrApi extends NotesApi {
     list(base: string, page: number, perPage: number): Promise<ManagedPullRequest[]>;
     create(content: PrContent): Promise<{number: number; url: string}>;
     update(number: number, content: PrContent): Promise<{number: number; url: string}>;
@@ -128,15 +130,13 @@ export async function runReleasePr(git: SimpleGit, api: ReleasePrApi, cfg: Relea
     }
     const adapter = getAdapter(cfg.releaseType);
     const tag = `${cfg.includeVInTag ? 'v' : ''}${version}`;
-    const sections = new Set(cfg.changelogSections.filter(section => !section.hidden).map(section => section.type));
-    const entries = next.commits.filter(commit => commit.breaking || sections.has(commit.type))
-        .map(commit => `- ${commit.type}${commit.scope !== null && commit.scope !== '' ? `(${commit.scope})` : ''}${commit.breaking ? '!' : ''}: ${commit.description}`);
+    const notes = await buildNotes(next.commits, cfg, {version, tag, target: baseSha,
+        previousTag: scan.latestTag, repo: options.repo, preview: options.dryRun}, api);
     const vars: Record<string, string> = {scope: '(release)', component: cfg.packageName, version,
         branch: options.base, 'branch?': options.base};
     const content: PrContent = {head: branch, base: options.base, draft: cfg.pullRequest.draft,
         title: cfg.pullRequest.titlePattern.replace(/\$\{([\w?]+)\}/g, (_, key: string) => vars[key] ?? ''),
-        body: [cfg.pullRequest.header, `## ${version}${cfg.pullRequest.date ? ` (${new Date().toISOString().slice(0, 10)})` : ''}`,
-            entries.join('\n'), cfg.pullRequest.footer,
+        body: [cfg.pullRequest.header, wrapNotes(notes), cfg.pullRequest.footer,
             `After this PR is merged, the publish workflow creates tag \`${tag}\` and the GitHub Release.`, releaseMarker(version)]
             .filter(part => part !== '').join('\n\n')};
     if (options.dryRun === true) {
@@ -178,9 +178,15 @@ export async function runReleasePr(git: SimpleGit, api: ReleasePrApi, cfg: Relea
             }
         }
         await worker.checkout(['--detach', baseSha]);
+        const originalVersionFiles = await adapter.getVersionFiles(work);
+        if (originalVersionFiles.length === 0) {
+            throw new Error('Project adapter did not provide version files');
+        }
+        const artifacts = await planReleaseFiles(work, worker, cfg, version, notes, originalVersionFiles);
         await adapter.writeVersion(work, version);
+        await artifacts.apply();
         const versionFiles = await adapter.getVersionFiles(work);
-        const files = [...new Set([...versionFiles, ...cfg.extraFiles.map(file => path.resolve(work, file))])]
+        const files = [...new Set([...versionFiles, ...artifacts.files])]
             .map(file => {
                 const relative = path.relative(work, file);
                 if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) {

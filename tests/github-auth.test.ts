@@ -102,4 +102,20 @@ describe('GitHub authentication', () => {
         const rest = calls.find(call => call.url !== '/graphql');
         assert.equal(rest.draft, undefined);
     `));
+
+    it.each(['createPublishApi', 'createReleasePrApi'])('%s sends the correct release notes boundaries', factory => run(`
+        const client = createClient('test-secret');
+        let captured;
+        client.hook.wrap('request', async (request, options) => {
+            captured = options;
+            return {status: 200, headers: {}, url: 'https://api.github.com/test', data: {body: 'Generated notes'}};
+        });
+        const notes = await ${factory}(client, 'example', 'fixture').generateNotes({
+            tag: 'v2.0.0', target: 'abc123', previousTag: 'v1.0.0',
+        });
+        assert.equal(notes, 'Generated notes');
+        assert.equal(captured.tag_name, 'v2.0.0');
+        assert.equal(captured.target_commitish, 'abc123');
+        assert.equal(captured.previous_tag_name, 'v1.0.0');
+    `));
 });

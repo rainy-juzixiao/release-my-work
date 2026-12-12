@@ -58,6 +58,7 @@ export interface ReleaseConfig {
     prereleaseType: string;
     pullRequest: PullRequestConfig;
     changelogPath: string;
+    skipChangelog: boolean;
     changelogType: string;
     changelogHost: string;
     changelogSections: ChangelogSection[];
@@ -90,6 +91,7 @@ export const defaultConfig: ReleaseConfig = {
         date: true,
     },
     changelogPath: 'CHANGELOG.md',
+    skipChangelog: false,
     changelogType: 'default',
     changelogHost: 'https://github.com',
     changelogSections: [

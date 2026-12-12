@@ -12,6 +12,7 @@ describe('shared config contract', () => {
     it('accepts the project config and reads colon-containing labels as strings', () => {
         const config = loadConfig(path.resolve(__dirname, '../config.yaml'));
         expect(config.pullRequest.labels).toEqual(['autorelease: pending']);
+        expect(config.skipChangelog).toBe(true);
     });
 
     it('accepts partial configs and isolates defaults between loads', () => {

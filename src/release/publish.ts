@@ -3,6 +3,7 @@ import type {SimpleGit} from 'simple-git';
 import type {ReleaseConfig} from '#@/config/definitions.js';
 import {scanGitHistory} from '#@/git.js';
 import {releaseVersion} from './metadata.js';
+import {buildNotes, reviewedNotes, type NotesApi} from './notes.js';
 
 export interface ReleasePullRequest {
     number: number;
@@ -22,7 +23,7 @@ export interface ReleaseRecord {
 }
 
 /** A small API boundary allows retries and failure paths to be tested offline. */
-export interface PublishApi {
+export interface PublishApi extends NotesApi {
     listPullRequests(base: string, head: string | undefined, page: number, perPage: number): Promise<number[]>;
     getPullRequest(number: number): Promise<ReleasePullRequest>;
     getRelease(tag: string): Promise<ReleaseRecord | null>;
@@ -132,10 +133,12 @@ export async function publishRelease(git: SimpleGit, api: PublishApi, cfg: Relea
     // Authenticate and inspect Release state before creating a tag. A 401/403
     // must never be mistaken for a missing Release.
     let release = cfg.github.skipGitHubRelease ? null : await api.getRelease(tag);
-    const scan = await scanGitHistory({repoPath: options.repoPath, to: sha, excludeTag: tag});
-    const bullets = scan.commits.filter(c => c.breaking || cfg.changelogSections.some(s => s.type === c.type && !s.hidden))
-        .map(c => `- ${c.type}${c.scope !== null && c.scope !== '' ? `(${c.scope})` : ''}${c.breaking ? '!' : ''}: ${c.description}`);
-    const body = `## ${version}\n\n${bullets.join('\n')}`;
+    let body = reviewedNotes(pr.body);
+    if (body === null) {
+        const scan = await scanGitHistory({repoPath: options.repoPath, to: sha, excludeTag: tag});
+        body = await buildNotes(scan.commits, cfg,
+            {version, tag, target: sha, previousTag: scan.latestTag, repo: options.repo}, api);
+    }
     if (remote === undefined) {
         if (local === undefined) {
             await git.raw(['tag', tag, sha]);

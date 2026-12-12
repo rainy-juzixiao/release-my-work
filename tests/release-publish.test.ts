@@ -6,6 +6,7 @@ import {openGit} from '#@/git.js';
 import {defaultConfig} from '#@/config/definitions.js';
 import {publishRelease, type PublishApi, type ReleasePullRequest, type ReleaseRecord} from '#@/release/publish.js';
 import {releaseBranch, releaseMarker} from '#@/release/metadata.js';
+import {wrapNotes, type NotesRequest} from '#@/release/notes.js';
 
 describe('verified and resumable release publishing', () => {
     let temp: string;
@@ -56,6 +57,7 @@ describe('verified and resumable release publishing', () => {
             }),
             addLabels: jest.fn(async (_, labels) => { pr.labels = [...new Set([...pr.labels, ...labels])]; }),
             removeLabel: jest.fn(async (_, label) => { pr.labels = pr.labels.filter(value => value !== label); }),
+            generateNotes: jest.fn(async (_request: NotesRequest) => 'Generated GitHub notes'),
         };
     });
     afterEach(() => fs.rmSync(temp, {recursive: true, force: true}));
@@ -213,6 +215,22 @@ describe('verified and resumable release publishing', () => {
         pr.head = releaseBranch('main');
         pr.body = releaseMarker('1.1.0');
         expect((await publish()).tag).toBe('v1.1.0');
+    });
+
+    it('publishes the exact reviewed notes even when notes generation settings have changed', async () => {
+        const notes = '## 1.1.0\n\nRelease notes approved by reviewers.';
+        pr.body = `${releaseMarker('1.1.0')}\n${wrapNotes(notes)}`;
+        const cfg = structuredClone(defaultConfig); cfg.changelogType = 'github';
+        await publish(cfg);
+        expect(api.createRelease.mock.calls[0][0].body).toBe(notes);
+        expect(api.generateNotes).not.toHaveBeenCalled();
+    });
+
+    it('uses the GitHub notes API for legacy PRs without recorded release notes', async () => {
+        const cfg = structuredClone(defaultConfig); cfg.changelogType = 'github';
+        await publish(cfg);
+        expect(api.generateNotes).toHaveBeenCalledWith({tag: 'v1.1.0', target: pr.mergeSha, previousTag: 'v1.0.0'});
+        expect(api.createRelease.mock.calls[0][0].body).toContain('Generated GitHub notes');
     });
 
     it('publishes the updated version when a legacy PR was reused for a newer feature release', async () => {

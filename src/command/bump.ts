@@ -28,6 +28,10 @@ import {computeNextVersion, buildVersionCommitMessage, versionOptionsFromConfig}
 import {defaultConfig} from '#@/config/index.js';
 import {resolveConfig} from '#@/utils/resolve-config.js';
 import {getAdapter} from '#@/project/index.js';
+import {createClient, createReleasePrApi, parseGitHubRemote} from '#@/github';
+import {buildNotes} from '#@/release/notes.js';
+import {planReleaseFiles} from '#@/release/files.js';
+import path from 'node:path';
 
 export interface BumpOptions {
     configPath?: string;
@@ -77,27 +81,46 @@ export async function bumpAction(options: BumpOptions): Promise<void> {
         }
         console.log();
 
+        const git = openGit(options.path);
+        const repoPath = path.resolve(options.path ?? process.cwd());
+        const remotes = await git.getRemotes(true);
+        const origin = remotes.find(remote => remote.name === 'origin');
+        let repository: {owner: string; repo: string} | undefined;
+        if (origin !== undefined) {
+            try {
+                repository = parseGitHubRemote(origin.refs.fetch);
+            } catch {
+                // Local remotes can still use the default offline notes builder.
+            }
+        }
+        const notesApi = cfg.changelogType === 'github' && options.dryRun !== true && repository !== undefined
+            ? createReleasePrApi(createClient(), repository.owner, repository.repo) : undefined;
+        const tagName = cfg.includeVInTag ? `v${next.newVersion}` : next.newVersion;
+        const notes = await buildNotes(next.commits, cfg, {version: next.newVersion, tag: tagName,
+            target: (await git.revparse(['HEAD'])).trim(), previousTag: result.latestTag,
+            repo: repository === undefined ? undefined : `${repository.owner}/${repository.repo}`, preview: options.dryRun}, notesApi);
         if (options.dryRun === undefined || options.dryRun === null || !options.dryRun) {
-            const git = openGit(options.path);
-            const repoPath = options.path ?? process.cwd();
 
             // Use the project adapter to determine which files to stage
             // (e.g. package.json for Node, Cargo.toml for Rust, etc.)
             const adapter = getAdapter(cfg.releaseType);
+            const originalVersionFiles = await adapter.getVersionFiles(repoPath);
+            if (originalVersionFiles.length === 0) {
+                throw new Error('Project adapter did not provide version files');
+            }
+            const artifacts = await planReleaseFiles(repoPath, git, cfg, next.newVersion, notes, originalVersionFiles);
             await adapter.writeVersion(repoPath, next.newVersion);
+            await artifacts.apply();
             const versionFiles = await adapter.getVersionFiles(repoPath);
 
             // Also stage any extra files the user configured
-            const stageFiles = [...versionFiles, ...cfg.extraFiles.map(f => `${repoPath}/${f}`)];
+            const stageFiles = [...versionFiles, ...artifacts.files];
 
             // Deduplicate
             const uniqueFiles = [...new Set(stageFiles)];
 
             if (uniqueFiles.length > 0) {
                 await git.add(uniqueFiles);
-            } else {
-                // Fallback: stage everything if the adapter returned no files
-                await git.add('.');
             }
 
             // Build commit message, optionally appending Signed-off-by trailer
@@ -105,10 +128,9 @@ export async function bumpAction(options: BumpOptions): Promise<void> {
             if (cfg.github.signoff !== '') {
                 msg += `\n\nSigned-off-by: ${cfg.github.signoff}`;
             }
-            await git.commit(msg);
+            await git.raw(['commit', '--only', '-m', msg, '--', ...uniqueFiles]);
 
             // Use cfg.includeVInTag to control the 'v' prefix
-            const tagName = cfg.includeVInTag ? `v${next.newVersion}` : next.newVersion;
             await git.addTag(tagName);
 
             console.log(chalk.green(`Committed and tagged ${tagName}\n`));

@@ -27,6 +27,7 @@ pull-request:
   date: true
 
 changelog-path: CHANGELOG.md
+skip-changelog: true
 changelog-type: default  # default | github
 changelog-host: https://github.com
 changelog-sections:
@@ -74,7 +75,7 @@ github:
   skip-github-release: false
   signoff: ""
 
-# Additional files to update version in (glob patterns / jsonpath)
+# Additional files to update version in (paths or glob patterns)
 extra-files: []
 
 # Path to component (for monorepo setup)

@@ -320,6 +320,12 @@
     },
     "skipLabeling": {
       "type": "boolean"
+    },
+    "skip-changelog": {
+      "type": "boolean"
+    },
+    "skipChangelog": {
+      "type": "boolean"
     }
   },
   "additionalProperties": false
