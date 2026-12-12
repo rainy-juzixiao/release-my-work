@@ -22,6 +22,60 @@
  * SOFTWARE.
  */
 import {Octokit} from '@octokit/rest';
+import type {PublishApi, ReleasePullRequest} from '#@/release/publish.js';
+
+export function createPublishApi(client: Octokit, owner: string, repo: string): PublishApi {
+    return {
+        async listPullRequests(base, head, page, perPage) {
+            const response = await client.rest.pulls.list({owner, repo, base, head, page,
+                per_page: perPage, state: 'closed', sort: 'updated', direction: 'desc'});
+            return response.data.map(pr => pr.number);
+        },
+        async getPullRequest(number): Promise<ReleasePullRequest> {
+            const {data} = await client.rest.pulls.get({owner, repo, pull_number: number});
+            return {number: data.number, merged: data.merged, mergedAt: data.merged_at, mergeSha: data.merge_commit_sha,
+                base: data.base.ref, head: data.head.ref, headSha: data.head.sha,
+                headRepository: data.head.repo?.full_name ?? null, labels: data.labels.map(label => label.name)};
+        },
+        async getRelease(tag) {
+            try {
+                const {data} = await client.rest.repos.getReleaseByTag({owner, repo, tag});
+                return {url: data.html_url};
+            } catch (error) {
+                if (typeof error !== 'object' || error === null || !('status' in error) || error.status !== 404) {
+                    throw error;
+                }
+            }
+            // Draft releases may not appear in the tag lookup. Enumerate with
+            // the authenticated client so a retry does not create a second draft.
+            for await (const response of client.paginate.iterator(client.rest.repos.listReleases, {owner, repo, per_page: 100})) {
+                const draft = response.data.find(release => release.tag_name === tag);
+                if (draft !== undefined) {
+                    return {url: draft.html_url};
+                }
+            }
+            return null;
+        },
+        async createRelease(input) {
+            const {data} = await client.rest.repos.createRelease({owner, repo, tag_name: input.tag,
+                name: input.tag, target_commitish: input.sha, body: input.body,
+                prerelease: input.prerelease, draft: input.draft});
+            return {url: data.html_url};
+        },
+        async addLabels(number, labels) {
+            await client.rest.issues.addLabels({owner, repo, issue_number: number, labels});
+        },
+        async removeLabel(number, label) {
+            try {
+                await client.rest.issues.removeLabel({owner, repo, issue_number: number, name: label});
+            } catch (error) {
+                if (typeof error !== 'object' || error === null || !('status' in error) || error.status !== 404) {
+                    throw error;
+                }
+            }
+        },
+    };
+}
 
 export interface GitHubCreatePROptions {
     token?: string;

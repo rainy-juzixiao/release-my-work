@@ -13,8 +13,8 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: release-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: true
+  group: release-${{ github.repository }}-main
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -60,8 +60,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           node dist/index.js release-publish \
             --config-path config.yaml \
             --ver "$RELEASE_VERSION" \
+            --pr "$RELEASE_PR_NUMBER" \
             --base main

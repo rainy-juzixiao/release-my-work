@@ -5,7 +5,7 @@ import path from 'node:path';
 function run(script: string): void {
     execFileSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', `
         import assert from 'node:assert/strict';
-        import {createClient, resolveGitHubToken} from './src/github.ts';
+        import {createClient, createPublishApi, resolveGitHubToken} from './src/github.ts';
         ${script}
     `], {
         cwd: path.resolve(__dirname, '..'),
@@ -53,5 +53,33 @@ describe('GitHub authentication', () => {
         });
         await assert.rejects(createClient('test-secret').request('GET /repos/example/fixture/pulls',
             {request: {fetch}}), error => error.status === 403);
+    `));
+
+    it('finds an existing draft when a release-by-tag lookup returns 404', () => run(`
+        const client = createClient('test-secret');
+        const calls = [];
+        client.hook.wrap('request', async (request, options) => {
+            calls.push(options.url);
+            if (options.url.includes('/releases/tags/')) {
+                throw Object.assign(new Error('not found'), {status: 404});
+            }
+            return {status: 200, headers: {}, url: 'https://api.github.com/repos/example/fixture/releases',
+                data: [{tag_name: 'v1.1.0', html_url: 'https://example.test/draft', draft: true}]};
+        });
+        const api = createPublishApi(client, 'example', 'fixture');
+        assert.deepEqual(await api.getRelease('v1.1.0'), {url: 'https://example.test/draft'});
+        assert.equal(calls.length, 2);
+    `));
+
+    it('does not treat Release lookup permission errors as missing releases', () => run(`
+        const client = createClient('test-secret');
+        let calls = 0;
+        client.hook.wrap('request', async () => {
+            calls++;
+            throw Object.assign(new Error('forbidden'), {status: 403});
+        });
+        const api = createPublishApi(client, 'example', 'fixture');
+        await assert.rejects(api.getRelease('v1.1.0'), error => error.status === 403);
+        assert.equal(calls, 1);
     `));
 });

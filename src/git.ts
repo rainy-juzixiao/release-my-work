@@ -35,6 +35,8 @@ export interface GitScanOptions {
     to?: string;
     /** Maximum number of commits within the selected range */
     maxCount?: number;
+    /** Ignore aliases of this version when regenerating notes during a retry. */
+    excludeTag?: string;
 }
 
 export interface GitScanResult {
@@ -61,10 +63,11 @@ export function openGit(repoPath?: string, token?: string): SimpleGit {
     });
 }
 
-export async function getLatestTag(git: SimpleGit, ref = 'HEAD'): Promise<string | null> {
+export async function getLatestTag(git: SimpleGit, ref = 'HEAD', excludeTag?: string): Promise<string | null> {
     const tags = await git.tags(['--merged', ref]);
     const semverTags = tags.all
         .filter(t => semver.valid(t) !== null)
+        .filter(t => excludeTag === undefined || !semver.eq(t, excludeTag))
         .sort((a, b) => {
             const comparison = semver.rcompare(a, b);
             return comparison === 0 ? a.localeCompare(b) : comparison;
@@ -78,7 +81,7 @@ export async function getLatestTag(git: SimpleGit, ref = 'HEAD'): Promise<string
 export async function scanGitHistory(options: GitScanOptions = {}): Promise<GitScanResult> {
     const git = openGit(options.repoPath);
     const currentBranch = (await git.branch()).current;
-    const latestTag = await getLatestTag(git, options.to ?? 'HEAD');
+    const latestTag = await getLatestTag(git, options.to ?? 'HEAD', options.excludeTag);
 
     // Determine log range
     let logRange: string[];
