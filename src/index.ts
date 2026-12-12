@@ -87,7 +87,7 @@ program
 
 program
     .command('auto')
-    .description('Run bump + PR in one go (bump version, push, create pull request)')
+    .description('Create or update a release PR; tag and publish only after it is merged')
     .option('-c, --config-path <path>', 'Path to config file')
     .option('-o, --owner <owner>', 'GitHub repository owner (parsed from git remote if omitted)')
     .option('-r, --repo <repo>', 'GitHub repo name (parsed from git remote if omitted)')

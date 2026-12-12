@@ -2,6 +2,7 @@ import semver from 'semver';
 import type {SimpleGit} from 'simple-git';
 import type {ReleaseConfig} from '#@/config/definitions.js';
 import {scanGitHistory} from '#@/git.js';
+import {releaseVersion} from './metadata.js';
 
 export interface ReleasePullRequest {
     number: number;
@@ -13,6 +14,7 @@ export interface ReleasePullRequest {
     headSha: string;
     headRepository: string | null;
     labels: string[];
+    body: string;
 }
 
 export interface ReleaseRecord {
@@ -38,20 +40,12 @@ export interface PublishOptions {
     deleteBranch: boolean;
 }
 
-function versionFromBranch(branch: string): string | null {
-    if (!branch.startsWith('release/')) {
-        return null;
-    }
-    const version = branch.slice('release/'.length);
-    return semver.valid(version) === version ? version : null;
-}
-
 async function findCandidate(api: PublishApi, options: PublishOptions, cfg: ReleaseConfig): Promise<ReleasePullRequest> {
     const matches = (pr: ReleasePullRequest): boolean => pr.merged && pr.mergeSha !== null
         && pr.mergedAt !== null && Number.isFinite(Date.parse(pr.mergedAt))
         && pr.base === options.base && pr.headRepository?.toLowerCase() === options.repo.toLowerCase()
-        && versionFromBranch(pr.head) !== null
-        && (options.version === undefined || versionFromBranch(pr.head) === options.version);
+        && releaseVersion(pr.head, pr.body, options.base) !== null
+        && (options.version === undefined || releaseVersion(pr.head, pr.body, options.base) === options.version);
     if (options.pullNumber !== undefined) {
         if (!Number.isSafeInteger(options.pullNumber) || options.pullNumber <= 0) {
             throw new Error('PR number must be a positive integer');
@@ -68,9 +62,8 @@ async function findCandidate(api: PublishApi, options: PublishOptions, cfg: Rele
     let searched = 0;
     const candidates: ReleasePullRequest[] = [];
     const perPage = Math.min(100, cfg.releaseSearchDepth);
-    const head = options.version === undefined ? undefined : `${options.repo.split('/')[0]}:release/${options.version}`;
     for (let page = 1; searched < cfg.releaseSearchDepth; page++) {
-        const numbers = await api.listPullRequests(options.base, head, page, perPage);
+        const numbers = await api.listPullRequests(options.base, undefined, page, perPage);
         for (const number of numbers.slice(0, cfg.releaseSearchDepth - searched)) {
             const pr = await api.getPullRequest(number);
             searched++;
@@ -111,7 +104,7 @@ export async function publishRelease(git: SimpleGit, api: PublishApi, cfg: Relea
     if (cfg.pullRequest.skipLabel !== '' && pr.labels.includes(cfg.pullRequest.skipLabel)) {
         throw new Error(`PR #${pr.number} has the configured skip label; refusing to publish`);
     }
-    const version = versionFromBranch(pr.head)!;
+    const version = releaseVersion(pr.head, pr.body, options.base)!;
     const sha = pr.mergeSha!;
     if (!/^[0-9a-f]{40,64}$/i.test(sha)) {
         throw new Error('Merged release PR has an invalid merge SHA');

@@ -23,6 +23,47 @@
  */
 import {Octokit} from '@octokit/rest';
 import type {PublishApi, ReleasePullRequest} from '#@/release/publish.js';
+import type {ReleasePrApi} from '#@/release/pull-request.js';
+
+export function createReleasePrApi(client: Octokit, owner: string, repo: string): ReleasePrApi {
+    return {
+        async list(base, page, perPage) {
+            const {data} = await client.rest.pulls.list({owner, repo, base, page, per_page: perPage,
+                state: 'all', sort: 'updated', direction: 'desc'});
+            return data.map(pr => ({number: pr.number, state: pr.state, merged: pr.merged_at !== null,
+                head: pr.head.ref, headSha: pr.head.sha, headRepository: pr.head.repo?.full_name ?? null,
+                base: pr.base.ref, body: pr.body ?? '', labels: pr.labels.map(label => label.name), url: pr.html_url}));
+        },
+        async create(content) {
+            const {data} = await client.rest.pulls.create({owner, repo, ...content});
+            return {number: data.number, url: data.html_url};
+        },
+        async update(number, content) {
+            const {data} = await client.rest.pulls.update({owner, repo, pull_number: number,
+                title: content.title, body: content.body});
+            if ((data.draft === true) !== content.draft) {
+                const operation = content.draft ? 'convertPullRequestToDraft' : 'markPullRequestReadyForReview';
+                await client.graphql(`mutation($id: ID!) { ${operation}(input: {pullRequestId: $id}) { pullRequest { id } } }`,
+                    {id: data.node_id});
+            }
+            return {number: data.number, url: data.html_url};
+        },
+        async addLabels(number, labels) {
+            await client.rest.issues.addLabels({owner, repo, issue_number: number, labels});
+        },
+        async isPublished(tag, skipGitHubRelease) {
+            try {
+                await client.rest.git.getRef({owner, repo, ref: `tags/${tag}`});
+            } catch (error) {
+                if (typeof error === 'object' && error !== null && 'status' in error && error.status === 404) {
+                    return false;
+                }
+                throw error;
+            }
+            return skipGitHubRelease || await createPublishApi(client, owner, repo).getRelease(tag) !== null;
+        },
+    };
+}
 
 export function createPublishApi(client: Octokit, owner: string, repo: string): PublishApi {
     return {
@@ -35,7 +76,7 @@ export function createPublishApi(client: Octokit, owner: string, repo: string): 
             const {data} = await client.rest.pulls.get({owner, repo, pull_number: number});
             return {number: data.number, merged: data.merged, mergedAt: data.merged_at, mergeSha: data.merge_commit_sha,
                 base: data.base.ref, head: data.head.ref, headSha: data.head.sha,
-                headRepository: data.head.repo?.full_name ?? null, labels: data.labels.map(label => label.name)};
+                headRepository: data.head.repo?.full_name ?? null, labels: data.labels.map(label => label.name), body: data.body ?? ''};
         },
         async getRelease(tag) {
             try {

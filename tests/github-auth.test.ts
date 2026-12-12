@@ -5,7 +5,7 @@ import path from 'node:path';
 function run(script: string): void {
     execFileSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', `
         import assert from 'node:assert/strict';
-        import {createClient, createPublishApi, resolveGitHubToken} from './src/github.ts';
+        import {createClient, createPublishApi, createReleasePrApi, resolveGitHubToken} from './src/github.ts';
         ${script}
     `], {
         cwd: path.resolve(__dirname, '..'),
@@ -81,5 +81,25 @@ describe('GitHub authentication', () => {
         const api = createPublishApi(client, 'example', 'fixture');
         await assert.rejects(api.getRelease('v1.1.0'), error => error.status === 403);
         assert.equal(calls, 1);
+    `));
+
+    it.each([true, false])('uses the GraphQL draft transition when draft changes to %s', draft => run(`
+        const client = createClient('test-secret');
+        const calls = [];
+        client.hook.wrap('request', async (request, options) => {
+            calls.push(options);
+            const data = options.url === '/graphql' ? {data: {}} : {
+                number: 42, node_id: 'PR_test', html_url: 'https://example.test/pull/42', draft: ${!draft},
+            };
+            return {status: 200, headers: {}, url: 'https://api.github.com/test', data};
+        });
+        const api = createReleasePrApi(client, 'example', 'fixture');
+        await api.update(42, {head: 'release-my-work--branches--main', base: 'main',
+            title: 'chore(release): 1.1.0', body: 'Updated notes', draft: ${draft}});
+        const graphql = calls.find(call => call.url === '/graphql');
+        assert.ok(graphql);
+        assert.ok(graphql.query.includes('${draft ? 'convertPullRequestToDraft' : 'markPullRequestReadyForReview'}'));
+        const rest = calls.find(call => call.url !== '/graphql');
+        assert.equal(rest.draft, undefined);
     `));
 });

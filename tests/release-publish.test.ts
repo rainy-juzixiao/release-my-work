@@ -5,6 +5,7 @@ import path from 'node:path';
 import {openGit} from '#@/git.js';
 import {defaultConfig} from '#@/config/definitions.js';
 import {publishRelease, type PublishApi, type ReleasePullRequest, type ReleaseRecord} from '#@/release/publish.js';
+import {releaseBranch, releaseMarker} from '#@/release/metadata.js';
 
 describe('verified and resumable release publishing', () => {
     let temp: string;
@@ -44,7 +45,7 @@ describe('verified and resumable release publishing', () => {
         git('remote', 'add', 'origin', remote);
         git('push', 'origin', 'main', 'release/1.1.0', '--tags');
         pr = {number: 42, merged: true, mergedAt: '2026-12-12T10:00:00Z', mergeSha, headSha, head: 'release/1.1.0',
-            base: 'main', headRepository: 'example/fixture', labels: ['autorelease: pending', 'manual-label']};
+            base: 'main', headRepository: 'example/fixture', labels: ['autorelease: pending', 'manual-label'], body: ''};
         release = null;
         api = {
             listPullRequests: jest.fn(async (_base: string, _head: string | undefined, _page: number, _perPage: number) => [42]),
@@ -206,5 +207,22 @@ describe('verified and resumable release publishing', () => {
             mergedAt: number === 41 ? '2026-12-01T10:00:00Z' : '2026-12-12T10:00:00Z'}));
         const result = await publishRelease(openGit(repoPath), api, cfg(), {...options(), pullNumber: undefined});
         expect(result.pullNumber).toBe(42);
+    });
+
+    it('publishes a stable managed branch using its recorded version', async () => {
+        pr.head = releaseBranch('main');
+        pr.body = releaseMarker('1.1.0');
+        expect((await publish()).tag).toBe('v1.1.0');
+    });
+
+    it('publishes the updated version when a legacy PR was reused for a newer feature release', async () => {
+        pr.body = releaseMarker('1.2.0');
+        expect((await publish()).tag).toBe('v1.2.0');
+    });
+
+    it('rejects an unrecognized stable branch without a valid version record', async () => {
+        pr.head = releaseBranch('main');
+        await expect(publish()).rejects.toThrow('not a matching merged release PR');
+        expect(api.createRelease).not.toHaveBeenCalled();
     });
 });

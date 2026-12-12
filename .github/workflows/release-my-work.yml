@@ -46,24 +46,14 @@ jobs:
           GH_TOKEN: ${{ secrets.PAT_TOKEN }}
         run: node dist/index.js release-pr --config-path config.yaml
 
-      - name: Extract version from merged PR branch
-        id: version
-        if: github.event_name == 'pull_request' && github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release/')
-        env:
-          BRANCH: ${{ github.event.pull_request.head.ref }}
-        run: |
-          echo "version=${BRANCH#release/}" >> "$GITHUB_OUTPUT"
-
       - name: Create tag, changelog, release & delete branch
-        if: github.event_name == 'pull_request' && github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'release/')
+        if: github.event_name == 'pull_request' && github.event.pull_request.merged == true && (startsWith(github.event.pull_request.head.ref, 'release/') || startsWith(github.event.pull_request.head.ref, 'release-my-work--branches--'))
         env:
           GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          RELEASE_VERSION: ${{ steps.version.outputs.version }}
           RELEASE_PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           node dist/index.js release-publish \
             --config-path config.yaml \
-            --ver "$RELEASE_VERSION" \
             --pr "$RELEASE_PR_NUMBER" \
             --base main

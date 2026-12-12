@@ -10,6 +10,7 @@ const cli = path.join(root, 'src/index.ts');
 function runCli(...args: string[]): string {
     return execFileSync(process.execPath, [require.resolve('tsx/cli'), cli, ...args], {
         cwd: root,
+        env: {...process.env, GH_TOKEN: '', GITHUB_TOKEN: ''},
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -64,12 +65,13 @@ describe('release regressions', () => {
         expect(git('tag')).toBe('v1.0.0');
     });
 
-    it('auto commits the new version before pushing and preserves origin on push failure', () => {
+    it('auto requires credentials before making changes and never tags an unmerged release', () => {
         const remote = path.join(dir, 'missing-remote.git');
         git('remote', 'add', 'origin', remote);
-        expect(() => runCli('auto', '--path', dir, '--owner', 'example', '--repo', 'fixture',
-            '--token', 'test-only-token')).toThrow();
-        expect(JSON.parse(git('show', 'v1.0.1:package.json')).version).toBe('1.0.1');
+        const head = git('rev-parse', 'HEAD');
+        expect(() => runCli('auto', '--path', dir, '--owner', 'example', '--repo', 'fixture')).toThrow();
+        expect(git('tag')).toBe('v1.0.0');
+        expect(git('rev-parse', 'HEAD')).toBe(head);
         expect(git('remote', 'get-url', 'origin')).toBe(remote);
         expect(fs.readFileSync(path.join(dir, '.git/config'), 'utf8')).not.toContain('test-only-token');
     });
@@ -99,7 +101,7 @@ describe('release regressions', () => {
         fs.writeFileSync(config, 'release-as: 2.0.0-rc.1\ninclude-v-in-tag: false\n');
         const preview = runCli('release-pr', '--path', dir, '--owner', 'example', '--repo', 'fixture',
             '--config-path', config, '--dry-run');
-        expect(preview).toContain('release/2.0.0-rc.1');
+        expect(preview).toContain('release-my-work--branches--main');
         expect(preview).toContain('`2.0.0-rc.1`');
         expect(preview).not.toContain('`v2.0.0-rc.1`');
     });
