@@ -24,7 +24,7 @@
 
 import chalk from 'chalk';
 import {scanGitHistory, openGit} from '#@/git';
-import {computeNextVersion} from '#@/version';
+import {computeNextVersion, versionOptionsFromConfig} from '#@/version';
 import {createPullRequest, addLabelsToPR} from '#@/github';
 import {defaultConfig} from '#@/config/index.js';
 import {resolveConfig} from '#@/utils/resolve-config.js';
@@ -57,7 +57,7 @@ export async function prAction(options: PrOptions): Promise<void> {
         const currentBranch = (await git.branch()).current;
 
         const result = await scanGitHistory({repoPath: options.path});
-        const next = computeNextVersion(result.latestTag, result.commits);
+        const next = computeNextVersion(result.latestTag, result.commits, versionOptionsFromConfig(cfg));
 
         // Use pullRequestConfig.titlePattern via template interpolation
         const title = next

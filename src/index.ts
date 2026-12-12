@@ -76,6 +76,7 @@ program
 program
     .command('release-pr')
     .description('Create or update a release Pull Request (CI-friendly)')
+    .option('-t, --token <token>', 'GitHub token (defaults to GH_TOKEN or GITHUB_TOKEN env)')
     .option('-c, --config-path <path>', 'Path to config file')
     .option('-p, --path <path>', 'Repository path (default: current directory)')
     .option('-o, --owner <owner>', 'GitHub owner (parsed from git remote if omitted)')

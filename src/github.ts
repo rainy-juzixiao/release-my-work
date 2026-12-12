@@ -63,14 +63,46 @@ export interface PullRequestInfo {
     merged: boolean;
 }
 
+function resolveGitHubAuth(token?: string): {token: string; source: string} | undefined {
+    for (const candidate of [
+        {token, source: '--token'},
+        {token: process.env.GH_TOKEN, source: 'GH_TOKEN'},
+        {token: process.env.GITHUB_TOKEN, source: 'GITHUB_TOKEN'},
+    ]) {
+        const normalized = candidate.token?.trim();
+        if (normalized !== undefined && normalized !== '') {
+            return {token: normalized, source: candidate.source};
+        }
+    }
+    return undefined;
+}
+
+/** Ignore empty variables, but never silently replace a rejected credential. */
+export function resolveGitHubToken(token?: string): string | undefined {
+    return resolveGitHubAuth(token)?.token;
+}
+
 export function createClient(token?: string): Octokit {
-    const resolved = token ?? process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
-    if (resolved === undefined || resolved === null || resolved === '') {
+    const auth = resolveGitHubAuth(token);
+    if (auth === undefined) {
         throw new Error(
             'GitHub token is required. Set GH_TOKEN or GITHUB_TOKEN environment variable.'
         );
     }
-    return new Octokit({auth: resolved});
+    const client = new Octokit({auth: auth.token});
+    client.hook.error('request', error => {
+        if ('status' in error && error.status === 401) {
+            throw new Error(
+                `GitHub authentication failed (401 Bad credentials; token source: ${auth.source}). ` +
+                'The selected token may be expired, revoked, or incorrect. ' +
+                'Replace it with a valid token. In GitHub Actions, check the secret mapped to this variable. ' +
+                'No fallback credential was attempted.',
+                {cause: error},
+            );
+        }
+        throw error;
+    });
+    return client;
 }
 
 export function parseGitHubRemote(remote: string): {owner: string; repo: string} {

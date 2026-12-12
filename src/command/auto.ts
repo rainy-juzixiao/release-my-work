@@ -24,8 +24,8 @@
 
 import chalk from 'chalk';
 import {scanGitHistory, openGit} from '#@/git';
-import {computeNextVersion, buildVersionCommitMessage, type VersionOptions} from '#@/version';
-import {createPullRequest, addLabelsToPR} from '#@/github';
+import {computeNextVersion, buildVersionCommitMessage, versionOptionsFromConfig} from '#@/version';
+import {createPullRequest, addLabelsToPR, resolveGitHubToken} from '#@/github';
 import {defaultConfig} from '#@/config/index.js';
 import {resolveConfig} from '#@/utils/resolve-config.js';
 import {getAdapter} from '#@/project/index.js';
@@ -54,15 +54,7 @@ export async function autoAction(options: AutoOptions): Promise<void> {
         const result = await scanGitHistory({repoPath: options.path});
 
         // Build version options from config
-        const versionOpts: VersionOptions = {
-            bumpMinorPreMajor: cfg.bumpMinorPreMajor,
-            bumpPatchForMinorPreMajor: cfg.bumpPatchForMinorPreMajor,
-            releaseAs: cfg.releaseAs !== '' ? cfg.releaseAs : undefined,
-            versioning: cfg.versioning !== 'default' ? cfg.versioning : undefined,
-            prerelease: cfg.prerelease,
-            prereleaseType: cfg.prereleaseType !== '' ? cfg.prereleaseType : undefined,
-            releaseType: cfg.releaseType,
-        };
+        const versionOpts = versionOptionsFromConfig(cfg);
 
         const next = computeNextVersion(result.latestTag, result.commits, versionOpts);
 
@@ -98,10 +90,8 @@ export async function autoAction(options: AutoOptions): Promise<void> {
         const repoPath = options.path ?? process.cwd();
         const msg = buildVersionCommitMessage(next.newVersion, next.bump);
 
-        const token = options.token !== undefined && options.token !== null && options.token !== ''
-            ? options.token
-            : (process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN);
-        const git = openGit(options.path, token);
+        const token = options.token;
+        const git = openGit(options.path, resolveGitHubToken(token));
 
         // Use the project adapter to determine which files to stage
         const adapter = getAdapter(cfg.releaseType);

@@ -22,17 +22,18 @@
  * SOFTWARE.
  */
 import {LogResult, simpleGit as createSimpleGit, type SimpleGit} from 'simple-git';
+import semver from 'semver';
 import type {ConventionalCommit} from '#@/conventional';
 import {parseCommit} from '#@/conventional';
 
 export interface GitScanOptions {
     /** Repository path (defaults to cwd) */
     repoPath?: string;
-    /** From this ref (commit / tag) — inclusive */
+    /** From this ref (commit / tag) — exclusive */
     from?: string;
     /** Up to this ref — inclusive */
     to?: string;
-    /** Number of recent commits to scan (overrides from/to) */
+    /** Maximum number of commits within the selected range */
     maxCount?: number;
 }
 
@@ -60,14 +61,13 @@ export function openGit(repoPath?: string, token?: string): SimpleGit {
     });
 }
 
-export async function getLatestTag(git: SimpleGit): Promise<string | null> {
-    const tags = await git.tags();
+export async function getLatestTag(git: SimpleGit, ref = 'HEAD'): Promise<string | null> {
+    const tags = await git.tags(['--merged', ref]);
     const semverTags = tags.all
-        .filter(t => /^v?\d+\.\d+\.\d+$/.test(t))
+        .filter(t => semver.valid(t) !== null)
         .sort((a, b) => {
-            const va = a.replace(/^v/, '');
-            const vb = b.replace(/^v/, '');
-            return vb.localeCompare(va, undefined, {numeric: true});
+            const comparison = semver.rcompare(a, b);
+            return comparison === 0 ? a.localeCompare(b) : comparison;
         });
     return semverTags[0] ?? null;
 }
@@ -78,13 +78,11 @@ export async function getLatestTag(git: SimpleGit): Promise<string | null> {
 export async function scanGitHistory(options: GitScanOptions = {}): Promise<GitScanResult> {
     const git = openGit(options.repoPath);
     const currentBranch = (await git.branch()).current;
-    const latestTag = await getLatestTag(git);
+    const latestTag = await getLatestTag(git, options.to ?? 'HEAD');
 
     // Determine log range
     let logRange: string[];
-    if (options.maxCount !== undefined && options.maxCount !== null) {
-        logRange = [`--max-count=${options.maxCount}`];
-    } else if (options.from !== undefined && options.from !== null &&
+    if (options.from !== undefined && options.from !== null &&
         options.from !== '' &&
         options.to !== undefined && options.to !== null &&
         options.to !== '') {
@@ -92,16 +90,23 @@ export async function scanGitHistory(options: GitScanOptions = {}): Promise<GitS
     } else if (options.from !== undefined && options.from !== null && options.from !== '') {
         logRange = [`${options.from}..HEAD`];
     } else if (latestTag !== undefined && latestTag !== null && latestTag !== '') {
-        logRange = [`${latestTag}..HEAD`];
+        logRange = [`${latestTag}..${options.to ?? 'HEAD'}`];
     } else {
-        logRange = [];
+        logRange = options.to !== undefined ? [options.to] : [];
+    }
+    if (options.maxCount !== undefined && options.maxCount !== null) {
+        if (!Number.isInteger(options.maxCount) || options.maxCount <= 0) {
+            throw new Error('maxCount must be a positive integer');
+        }
+        logRange.push(`--max-count=${options.maxCount}`);
     }
 
     const log: LogResult = await git.log(logRange);
     const commits: ConventionalCommit[] = [];
 
     for (const entry of log.all) {
-        const parsed: ConventionalCommit | null = parseCommit(entry.message, entry.hash);
+        const raw = entry.body === '' ? entry.message : `${entry.message}\n\n${entry.body}`;
+        const parsed: ConventionalCommit | null = parseCommit(raw, entry.hash);
         if (parsed !== null && parsed !== undefined) {
             commits.push(parsed);
         }

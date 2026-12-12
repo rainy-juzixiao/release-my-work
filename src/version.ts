@@ -25,6 +25,7 @@
 import semver from 'semver';
 import type {ConventionalCommit} from '#@/conventional';
 import {bumpLevel} from '#@/conventional';
+import type {ReleaseConfig} from '#@/config/definitions.js';
 
 /** Result of computing the next version */
 export interface VersionBumpResult {
@@ -89,6 +90,19 @@ export interface VersionOptions {
     releaseType?: string;
 }
 
+/** Keep all commands on the same versioning policy. */
+export function versionOptionsFromConfig(cfg: ReleaseConfig): VersionOptions {
+    return {
+        bumpMinorPreMajor: cfg.bumpMinorPreMajor,
+        bumpPatchForMinorPreMajor: cfg.bumpPatchForMinorPreMajor,
+        releaseAs: cfg.releaseAs,
+        versioning: cfg.versioning,
+        prerelease: cfg.prerelease,
+        prereleaseType: cfg.prereleaseType,
+        releaseType: cfg.releaseType,
+    };
+}
+
 /**
  * Compute the next version based on the current tag and commits.
  *
@@ -112,24 +126,30 @@ export function computeNextVersion(
     options?: VersionOptions,
 ): VersionBumpResult | null {
     const clean = currentTag !== null && currentTag !== '' && currentTag !== undefined
-        ? (semver.clean(currentTag) ?? '0.0.0')
+        ? semver.clean(currentTag)
         : '0.0.0';
 
+    if (clean === null) {
+        throw new Error(`Invalid current version: ${currentTag}`);
+    }
     const parsed = semver.parse(clean);
     if (parsed === null || parsed === undefined) {
         return null;
     }
     const current = parsed;
 
-    if (options?.releaseAs !== undefined && options?.releaseAs !== null && options.releaseAs !== '') {
-        const forced = semver.valid(options.releaseAs);
-        if (forced !== null) {
-            return {
-                newVersion: forced,
-                bump: 'patch',
-                commits,
-            };
+    // History is newest first: the newest Release-As trailer wins. An explicit
+    // config override has precedence over commit trailers.
+    const trailer = commits.flatMap(c => c.footers)
+        .find(footer => footer.token.toLowerCase() === 'release-as')?.value;
+    const releaseAs = options?.releaseAs !== undefined && options.releaseAs !== ''
+        ? options.releaseAs : trailer;
+    if (releaseAs !== undefined) {
+        const forced = semver.valid(releaseAs);
+        if (forced === null) {
+            throw new Error(`Invalid release-as version: ${releaseAs}`);
         }
+        return {newVersion: forced, bump: 'patch', commits};
     }
 
     let bump = recommendBump(commits);
@@ -154,7 +174,7 @@ export function computeNextVersion(
         }
     }
 
-    let next = current.inc(bump);
+    let next = semver.inc(clean, bump);
 
     if (options?.prerelease === true) {
         const tag = options.prereleaseType !== undefined && options.prereleaseType !== null && options.prereleaseType !== ''
@@ -164,14 +184,17 @@ export function computeNextVersion(
         // If the CURRENT tag is already a prerelease with the same label,
         // just increment the prerelease number instead of bumping the base.
         if (current.prerelease.length > 0 && current.prerelease[0] === tag) {
-            next = current.inc('prerelease');
+            next = semver.inc(clean, 'prerelease', tag);
         } else {
-            next = next.inc('prerelease', tag);
+            next = next === null ? null : semver.valid(`${next}-${tag}.0`);
         }
     }
 
+    if (next === null) {
+        throw new Error('Cannot compute a valid next version; check prerelease-type');
+    }
     return {
-        newVersion: next.version,
+        newVersion: next,
         bump,
         commits,
     };

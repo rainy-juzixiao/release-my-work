@@ -24,7 +24,7 @@
 
 import chalk from 'chalk';
 import {scanGitHistory, openGit} from '#@/git';
-import {computeNextVersion, buildVersionCommitMessage, type VersionOptions} from '#@/version';
+import {computeNextVersion, buildVersionCommitMessage, versionOptionsFromConfig} from '#@/version';
 import {defaultConfig} from '#@/config/index.js';
 import {resolveConfig} from '#@/utils/resolve-config.js';
 import {getAdapter} from '#@/project/index.js';
@@ -53,15 +53,7 @@ export async function bumpAction(options: BumpOptions): Promise<void> {
         }
 
         // Build version options from config
-        const versionOpts: VersionOptions = {
-            bumpMinorPreMajor: cfg.bumpMinorPreMajor,
-            bumpPatchForMinorPreMajor: cfg.bumpPatchForMinorPreMajor,
-            releaseAs: cfg.releaseAs !== '' ? cfg.releaseAs : undefined,
-            versioning: cfg.versioning !== 'default' ? cfg.versioning : undefined,
-            prerelease: cfg.prerelease,
-            prereleaseType: cfg.prereleaseType !== '' ? cfg.prereleaseType : undefined,
-            releaseType: cfg.releaseType,
-        };
+        const versionOpts = versionOptionsFromConfig(cfg);
 
         const next = computeNextVersion(result.latestTag, result.commits, versionOpts);
 

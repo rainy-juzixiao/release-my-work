@@ -25,8 +25,8 @@
 import chalk from 'chalk';
 import semver from 'semver';
 import {scanGitHistory, openGit} from '#@/git';
-import {computeNextVersion, type VersionOptions} from '#@/version';
-import {createPullRequest, findPullRequest, updatePullRequest, parseGitHubRemote, addLabelsToPR} from '#@/github';
+import {computeNextVersion, versionOptionsFromConfig} from '#@/version';
+import {createPullRequest, findPullRequest, updatePullRequest, parseGitHubRemote, addLabelsToPR, resolveGitHubToken} from '#@/github';
 import {parseCommit, type ConventionalCommit} from '#@/conventional';
 import {defaultConfig} from '#@/config/index.js';
 import {resolveConfig} from '#@/utils/resolve-config.js';
@@ -37,6 +37,7 @@ function interpolateTemplate(template: string, vars: Record<string, string>): st
 }
 
 export interface ReleasePrOptions {
+    token?: string;
     configPath?: string;
     path?: string;
     owner?: string;
@@ -55,10 +56,10 @@ export async function releasePrAction(options: ReleasePrOptions): Promise<void> 
         cfg = defaultConfig;
     }
 
-    const token = process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
+    const token = options.token;
 
     try {
-        const git = openGit(options.path, token);
+        const git = openGit(options.path, resolveGitHubToken(token));
 
         let owner = options.owner;
         let repo = options.repo;
@@ -82,15 +83,7 @@ export async function releasePrAction(options: ReleasePrOptions): Promise<void> 
         const result = await scanGitHistory({repoPath: options.path});
 
         // Build version options from config
-        const versionOpts: VersionOptions = {
-            bumpMinorPreMajor: cfg.bumpMinorPreMajor,
-            bumpPatchForMinorPreMajor: cfg.bumpPatchForMinorPreMajor,
-            releaseAs: cfg.releaseAs !== '' ? cfg.releaseAs : undefined,
-            versioning: cfg.versioning !== 'default' ? cfg.versioning : undefined,
-            prerelease: cfg.prerelease,
-            prereleaseType: cfg.prereleaseType !== '' ? cfg.prereleaseType : undefined,
-            releaseType: cfg.releaseType,
-        };
+        const versionOpts = versionOptionsFromConfig(cfg);
 
         const next = computeNextVersion(result.latestTag, result.commits, versionOpts);
 
@@ -154,7 +147,7 @@ export async function releasePrAction(options: ReleasePrOptions): Promise<void> 
             const footer = cfg.pullRequest.footer !== ''
                 ? `\n\n${cfg.pullRequest.footer}`
                 : '';
-            const prBody = `${header}\n## ${ver}${dateLine}\n\n### Changelog\n\n${commitLog}${footer}\n\n---\nThis pull request was created by \`release-my-work\`.\n\n:warning: **After approval and merge**, the publish workflow will automatically create the git tag \`v${ver}\` and a GitHub Release.`;
+            const prBody = `${header}\n## ${ver}${dateLine}\n\n### Changelog\n\n${commitLog}${footer}\n\n---\nThis pull request was created by \`release-my-work\`.\n\n:warning: **After approval and merge**, the publish workflow will automatically create the git tag \`${tagPrefix}${ver}\` and a GitHub Release.`;
             const title = interpolateTemplate(cfg.pullRequest.titlePattern, {
                 scope: '(release)',
                 component: cfg.packageName,
@@ -200,7 +193,7 @@ export async function releasePrAction(options: ReleasePrOptions): Promise<void> 
                     try {
                         const log = await git.log([`${mergeSha}..HEAD`]);
                         newCommits = log.all
-                            .map(e => parseCommit(e.message, e.hash))
+                            .map(e => parseCommit(`${e.message}\n\n${e.body}`, e.hash))
                             .filter((c): c is NonNullable<typeof c> => c !== null && c !== undefined);
                     } catch {
                         couldNotFetchHistory = true;
@@ -272,7 +265,7 @@ export async function releasePrAction(options: ReleasePrOptions): Promise<void> 
             ? `\n\n${cfg.pullRequest.footer}`
             : '';
 
-        const prBody = `${header}\n## ${ver}${dateLine}\n\n### Changelog\n\n${commitLog}${footer}\n\n---\nThis pull request was created by \`release-my-work\`.\n\n:warning: **After approval and merge**, the publish workflow will automatically create the git tag \`v${ver}\` and a GitHub Release.`;
+        const prBody = `${header}\n## ${ver}${dateLine}\n\n### Changelog\n\n${commitLog}${footer}\n\n---\nThis pull request was created by \`release-my-work\`.\n\n:warning: **After approval and merge**, the publish workflow will automatically create the git tag \`${tagPrefix}${ver}\` and a GitHub Release.`;
 
         const currentBranch = (await git.raw(['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
 

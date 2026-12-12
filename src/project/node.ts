@@ -33,7 +33,10 @@ export const nodeAdapter: ProjectAdapter = {
     name: 'Node.js',
 
     async getVersionFiles(projectRoot: string): Promise<string[]> {
-        return [`${projectRoot}/package.json`];
+        const {existsSync} = await import('node:fs');
+        return ['package.json', 'package-lock.json', 'npm-shrinkwrap.json']
+            .map(file => `${projectRoot}/${file}`)
+            .filter(file => file.endsWith('/package.json') || existsSync(file));
     },
 
     async readVersion(projectRoot: string): Promise<string | null> {
@@ -50,7 +53,24 @@ export const nodeAdapter: ProjectAdapter = {
         const pkgPath = `${projectRoot}/package.json`;
         const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8')) as Record<string, unknown>;
         pkg.version = newVersion;
-        writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
+        const updates = new Map<string, Record<string, unknown>>([[pkgPath, pkg]]);
+        // Parse every existing file before writing, so an invalid lockfile cannot
+        // leave package.json updated while the lockfile still has the old version.
+        for (const file of await this.getVersionFiles(projectRoot)) {
+            if (file === pkgPath) {
+                continue;
+            }
+            const lock = JSON.parse(readFileSync(file, 'utf-8')) as Record<string, unknown>;
+            lock.version = newVersion;
+            const packages = lock.packages as Record<string, Record<string, unknown>> | undefined;
+            if (packages?.[''] !== undefined) {
+                packages[''].version = newVersion;
+            }
+            updates.set(file, lock);
+        }
+        for (const [file, contents] of updates) {
+            writeFileSync(file, JSON.stringify(contents, null, 2) + '\n');
+        }
     },
 };
 

@@ -44,8 +44,12 @@ describe('release regressions', () => {
 
     it('commits the updated version before tagging, leaving unrelated files alone', () => {
         fs.writeFileSync(path.join(dir, 'unrelated.txt'), 'keep me');
+        fs.writeFileSync(path.join(dir, 'package-lock.json'), JSON.stringify({
+            version: '1.0.0', lockfileVersion: 3, packages: {'': {version: '1.0.0'}},
+        }));
         runCli('bump', '--path', dir);
         expect(JSON.parse(git('show', 'v1.0.1:package.json')).version).toBe('1.0.1');
+        expect(JSON.parse(git('show', 'v1.0.1:package-lock.json')).packages[''].version).toBe('1.0.1');
         expect(git('status', '--porcelain')).toBe('?? unrelated.txt');
     });
 
@@ -88,6 +92,16 @@ describe('release regressions', () => {
             expect(stderr).toContain('ENOENT');
             expect(stderr).not.toContain('unknown option');
         }
+    });
+
+    it('uses configured versions and tag prefixes in a release PR preview', () => {
+        const config = path.join(dir, 'release.yaml');
+        fs.writeFileSync(config, 'release-as: 2.0.0-rc.1\ninclude-v-in-tag: false\n');
+        const preview = runCli('release-pr', '--path', dir, '--owner', 'example', '--repo', 'fixture',
+            '--config-path', config, '--dry-run');
+        expect(preview).toContain('release/2.0.0-rc.1');
+        expect(preview).toContain('`2.0.0-rc.1`');
+        expect(preview).not.toContain('`v2.0.0-rc.1`');
     });
 
     it('keeps authentication out of repository config on success and failure', async () => {

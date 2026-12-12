@@ -24,7 +24,7 @@
 
 import chalk from 'chalk';
 import {scanGitHistory, openGit} from '#@/git';
-import {createClient} from '#@/github';
+import {createClient, resolveGitHubToken} from '#@/github';
 import {defaultConfig} from '#@/config/index.js';
 import {resolveConfig} from '#@/utils/resolve-config.js';
 
@@ -45,7 +45,7 @@ export async function releasePublishAction(options: ReleasePublishOptions): Prom
         cfg = defaultConfig;
     }
 
-    const token = options.token ?? process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN;
+    const token = resolveGitHubToken(options.token);
     if (token === undefined || token === null || token === '') {
         console.error(chalk.red('Error:'), 'GH_TOKEN or GITHUB_TOKEN is required.');
         process.exit(1);
@@ -161,7 +161,7 @@ export async function releasePublishAction(options: ReleasePublishOptions): Prom
         if (cfg.github.skipGitHubRelease) {
             console.log(chalk.dim('GitHub Release creation skipped (skipGitHubRelease = true).'));
         } else {
-            const octokit = createClient(token);
+            const octokit = createClient(options.token);
             const releaseResp = await octokit.rest.repos.createRelease({
                 owner,
                 repo: repoName,

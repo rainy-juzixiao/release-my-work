@@ -42,10 +42,11 @@ export function bumpLevel(type: string, breaking: boolean): 'major' | 'minor' | 
     if (breaking) {
         return 'major';
     }
-    if (type === 'feat') {
+    type = type.toLowerCase();
+    if (type === 'feat' || type === 'feature') {
         return 'minor';
     }
-    if (type === 'fix') {
+    if (type === 'fix' || type === 'deps') {
         return 'patch';
     }
     return null;
@@ -62,20 +63,21 @@ export function parseCommit(raw: string, hash: string): ConventionalCommit | nul
         return null;
     }
 
-    const type = headerMatch.groups!.type!;
+    const parsedType = headerMatch.groups!.type!.toLowerCase();
+    const type = parsedType === 'feature' ? 'feat' : parsedType;
     const scope = headerMatch.groups!.scope ?? null;
-    const breaking = headerMatch.groups!.breaking === '!' || /^BREAKING CHANGE:/m.test(raw);
+    const breaking = headerMatch.groups!.breaking === '!' || /^BREAKING[ -]CHANGE:\s*\S/mi.test(raw);
     const description = headerMatch.groups!.description!.trim();
 
     // Split body and footers
-    const lines = raw.split('\n');
+    const lines = raw.split(/\r?\n/).slice(1);
     const bodyLines: string[] = [];
     const footers: Array<{ token: string; value: string }> = [];
     let inFooter = false;
 
     for (const line of lines) {
-        const footerMatch = line.match(/^([\w-]+)\s*:\s*(.+)$/);
-        if (footerMatch && (inFooter || bodyLines.length > 0)) {
+        const footerMatch = line.match(/^(BREAKING CHANGE|[\w-]+)\s*:\s*(.+)$/i);
+        if (footerMatch) {
             footers.push({token: footerMatch[1], value: footerMatch[2].trim()});
             inFooter = true;
         } else if (line.trim() === '') {
