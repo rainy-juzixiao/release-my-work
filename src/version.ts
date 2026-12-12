@@ -73,7 +73,7 @@ export interface VersionOptions {
     /** Override the computed version entirely */
     releaseAs?: string;
 
-    /** Version strategy: 'default' | 'always-bump-patch' */
+    /** Supported fixed increment strategies, or conventional commit defaults. */
     versioning?: string;
 
     /** Append a prerelease suffix (e.g. '-alpha.1', '-beta.2') */
@@ -137,6 +137,10 @@ export function computeNextVersion(
         return null;
     }
     const current = parsed;
+    const strategy = options?.versioning ?? 'default';
+    if (!['default', 'always-bump-patch', 'always-bump-minor', 'always-bump-major'].includes(strategy)) {
+        throw new Error(`Unsupported versioning strategy: ${strategy}`);
+    }
 
     // History is newest first: the newest Release-As trailer wins. An explicit
     // config override has precedence over commit trailers.
@@ -158,12 +162,10 @@ export function computeNextVersion(
         return null;
     }
 
-    if (options?.versioning === 'always-bump-patch') {
-        bump = 'patch';
-    }
-
     // Pre-1.0.0 adjustments from user config
-    if (current.major === 0) {
+    if (strategy !== 'default') {
+        bump = strategy === 'always-bump-major' ? 'major' : strategy === 'always-bump-minor' ? 'minor' : 'patch';
+    } else if (current.major === 0) {
         // feat → patch (instead of minor) when bumpPatchForMinorPreMajor is true
         if (options?.bumpPatchForMinorPreMajor === true && bump === 'minor') {
             bump = 'patch';

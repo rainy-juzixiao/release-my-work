@@ -95,6 +95,7 @@ export const defaultConfig: ReleaseConfig = {
     changelogSections: [
         {type: 'feat', section: 'Features', hidden: false},
         {type: 'fix', section: 'Bug Fixes', hidden: false},
+        {type: 'deps', section: 'Dependencies', hidden: false},
         {type: 'docs', section: 'Documentation', hidden: false},
         {type: 'refactor', section: 'Code Refactoring', hidden: false},
         {type: 'perf', section: 'Performance Improvements', hidden: false},

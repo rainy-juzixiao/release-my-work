@@ -22,9 +22,10 @@
  * SOFTWARE.
  */
 import { createRequire } from 'node:module';
+import {resolve} from 'node:path';
 
-import { deepMerge } from '#@/utils/deep-merge.js';
-import { defaultConfig, type ReleaseConfig } from '#@/config';
+import type {ReleaseConfig} from '../definitions.js';
+import {normalizeConfig} from '../normalize.js';
 
 /**
  * Load a CommonJS (`.js`) configuration file and merge it with defaults.
@@ -40,10 +41,13 @@ import { defaultConfig, type ReleaseConfig } from '#@/config';
  */
 export function loadConfigFromJs(jsPath: string): ReleaseConfig {
     try {
-        const _require = createRequire(jsPath);
-        const jsConfig = _require(jsPath) as Partial<ReleaseConfig>;
+        const absolute = resolve(jsPath);
+        const _require = createRequire(absolute);
+        const loaded = _require(absolute) as unknown;
+        const jsConfig = typeof loaded === 'object' && loaded !== null && 'default' in loaded
+            ? loaded.default : loaded;
 
-        return deepMerge(defaultConfig, jsConfig);
+        return normalizeConfig(jsConfig);
     } catch (error: unknown) {
         console.error(`Error loading JS config from ${jsPath}`);
         throw error;

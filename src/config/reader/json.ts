@@ -23,8 +23,8 @@
  */
 import * as fs from 'node:fs';
 
-import { deepMerge } from '#@/utils/deep-merge.js';
-import { defaultConfig, type ReleaseConfig } from '../definitions.js';
+import type {ReleaseConfig} from '../definitions.js';
+import {normalizeConfig} from '../normalize.js';
 
 /**
  * Load a JSON configuration file and merge it with the built-in defaults.
@@ -36,9 +36,9 @@ export function loadConfigFromJson(jsonPath: string): ReleaseConfig {
     try {
         const fileContent = fs.readFileSync(jsonPath, 'utf-8');
 
-        const jsonConfig = JSON.parse(fileContent) as Partial<ReleaseConfig>;
+        const jsonConfig: unknown = JSON.parse(fileContent);
 
-        return deepMerge(defaultConfig, jsonConfig);
+        return normalizeConfig(jsonConfig);
     } catch (error: unknown) {
         console.error(`Error loading JSON config from ${jsonPath}`);
         throw error;

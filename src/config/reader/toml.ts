@@ -24,8 +24,8 @@
 import * as fs from 'node:fs';
 import { parse } from 'smol-toml';
 
-import { deepMerge } from '#@/utils/deep-merge.js';
-import { defaultConfig, type ReleaseConfig } from '#@/config';
+import type {ReleaseConfig} from '../definitions.js';
+import {normalizeConfig} from '../normalize.js';
 
 /**
  * Load a TOML configuration file and merge it with the built-in defaults.
@@ -37,9 +37,9 @@ export function loadConfigFromToml(tomlPath: string): ReleaseConfig {
     try {
         const fileContent = fs.readFileSync(tomlPath, 'utf-8');
 
-        const tomlConfig = parse(fileContent) as unknown as Partial<ReleaseConfig>;
+        const tomlConfig = parse(fileContent);
 
-        return deepMerge(defaultConfig, tomlConfig);
+        return normalizeConfig(tomlConfig);
     } catch (error: unknown) {
         console.error(`Error loading TOML config from ${tomlPath}`);
         throw error;

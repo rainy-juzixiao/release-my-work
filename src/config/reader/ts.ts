@@ -21,8 +21,10 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-import { deepMerge } from '#@/utils/deep-merge.js';
-import { defaultConfig, type ReleaseConfig } from '#@/config';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import type {ReleaseConfig} from '../definitions.js';
+import {normalizeConfig} from '../normalize.js';
 
 /**
  * Load a TypeScript (`.ts`) configuration file and merge it with defaults.
@@ -39,10 +41,10 @@ import { defaultConfig, type ReleaseConfig } from '#@/config';
  */
 export async function loadConfigFromTs(tsPath: string): Promise<ReleaseConfig> {
     try {
-        const mod = await import(tsPath);
-        const exported = (mod.default ?? mod) as Partial<ReleaseConfig>;
+        const mod = await import(pathToFileURL(resolve(tsPath)).href);
+        const exported: unknown = Object.prototype.hasOwnProperty.call(mod, 'default') ? mod.default : mod;
 
-        return deepMerge(defaultConfig, exported);
+        return normalizeConfig(exported);
     } catch (error: unknown) {
         console.error(`Error loading TS config from ${tsPath}`);
         throw error;

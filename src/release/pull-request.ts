@@ -131,9 +131,10 @@ export async function runReleasePr(git: SimpleGit, api: ReleasePrApi, cfg: Relea
     const sections = new Set(cfg.changelogSections.filter(section => !section.hidden).map(section => section.type));
     const entries = next.commits.filter(commit => commit.breaking || sections.has(commit.type))
         .map(commit => `- ${commit.type}${commit.scope !== null && commit.scope !== '' ? `(${commit.scope})` : ''}${commit.breaking ? '!' : ''}: ${commit.description}`);
-    const vars: Record<string, string> = {scope: '(release)', component: cfg.packageName, version};
+    const vars: Record<string, string> = {scope: '(release)', component: cfg.packageName, version,
+        branch: options.base, 'branch?': options.base};
     const content: PrContent = {head: branch, base: options.base, draft: cfg.pullRequest.draft,
-        title: cfg.pullRequest.titlePattern.replace(/\$\{(\w+)\}/g, (_, key: string) => vars[key] ?? ''),
+        title: cfg.pullRequest.titlePattern.replace(/\$\{([\w?]+)\}/g, (_, key: string) => vars[key] ?? ''),
         body: [cfg.pullRequest.header, `## ${version}${cfg.pullRequest.date ? ` (${new Date().toISOString().slice(0, 10)})` : ''}`,
             entries.join('\n'), cfg.pullRequest.footer,
             `After this PR is merged, the publish workflow creates tag \`${tag}\` and the GitHub Release.`, releaseMarker(version)]

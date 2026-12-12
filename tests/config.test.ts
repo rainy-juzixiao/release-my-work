@@ -66,7 +66,7 @@ describe('defaultConfig', () => {
     });
 
     it('should have 11 changelog sections', () => {
-        expect(defaultConfig.changelogSections).toHaveLength(11);
+        expect(defaultConfig.changelogSections).toHaveLength(12);
     });
 
     it('should have default pullRequest config', () => {

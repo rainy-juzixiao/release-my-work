@@ -2,7 +2,7 @@ release-type: node
 package-name: release-my-work
 include-v-in-tag: true
 
-# Bump strategy: default | always-bump-patch
+# Bump strategy: default | always-bump-patch | always-bump-minor | always-bump-major
 versioning: default
 # Bump minor (not major) for BREAKING CHANGE when < 1.0.0
 bump-minor-pre-major: true
@@ -20,7 +20,7 @@ pull-request:
   footer: ""
   draft: false
   labels:
-    - autorelease: pending
+    - "autorelease: pending"
   release-label:
     autorelease: tagged
   skip-label: ""
@@ -35,6 +35,9 @@ changelog-sections:
     hidden: false
   - type: fix
     section: Bug Fixes
+    hidden: false
+  - type: deps
+    section: Dependencies
     hidden: false
   - type: docs
     section: Documentation

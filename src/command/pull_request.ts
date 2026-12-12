@@ -30,7 +30,7 @@ import {defaultConfig} from '#@/config/index.js';
 import {resolveConfig} from '#@/utils/resolve-config.js';
 
 function interpolateTemplate(template: string, vars: Record<string, string>): string {
-    return template.replace(/\$\{(\w+)\}/g, (_, key: string) => vars[key] ?? '');
+    return template.replace(/\$\{([\w?]+)\}/g, (_, key: string) => vars[key] ?? '');
 }
 
 export interface PrOptions {
@@ -65,11 +65,15 @@ export async function prAction(options: PrOptions): Promise<void> {
                 scope: '(release)',
                 component: cfg.packageName,
                 version: next.newVersion,
+                branch: options.base ?? 'main',
+                'branch?': options.base ?? 'main',
             })
             : interpolateTemplate(cfg.pullRequest.titlePattern, {
                 scope: '(release)',
                 component: cfg.packageName,
                 version: 'manual',
+                branch: options.base ?? 'main',
+                'branch?': options.base ?? 'main',
             });
 
         const commitList = (next !== undefined && next !== null ? next.commits : result.commits)

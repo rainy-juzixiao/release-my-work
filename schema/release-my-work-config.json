@@ -3,7 +3,19 @@
   "type": "object",
   "properties": {
     "release-type": {
-      "type": "string"
+      "type": "string",
+      "enum": [
+        "node",
+        "python",
+        "rust",
+        "go",
+        "java",
+        "maven",
+        "php",
+        "ruby",
+        "dart",
+        "simple"
+      ]
     },
     "package-name": {
       "type": "string"
@@ -12,7 +24,13 @@
       "type": "boolean"
     },
     "versioning": {
-      "type": "string"
+      "type": "string",
+      "enum": [
+        "default",
+        "always-bump-patch",
+        "always-bump-minor",
+        "always-bump-major"
+      ]
     },
     "bump-minor-pre-major": {
       "type": "boolean"
@@ -51,32 +69,41 @@
           }
         },
         "release-label": {
-          "type": "string"
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
         },
         "skip-label": {
           "type": "string"
         },
         "date": {
           "type": "boolean"
+        },
+        "titlePattern": {
+          "type": "string"
+        },
+        "releaseLabel": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "skipLabel": {
+          "type": "string"
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "title-pattern",
-        "header",
-        "footer",
-        "draft",
-        "labels",
-        "release-label",
-        "skip-label",
-        "date"
-      ]
+      "additionalProperties": false
     },
     "changelog-path": {
       "type": "string"
     },
     "changelog-type": {
-      "type": "string"
+      "type": "string",
+      "enum": [
+        "default",
+        "github"
+      ]
     },
     "changelog-host": {
       "type": "string"
@@ -87,20 +114,22 @@
         "type": "object",
         "properties": {
           "type": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           },
           "section": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           },
           "hidden": {
-            "type": "boolean"
+            "type": "boolean",
+            "default": false
           }
         },
         "additionalProperties": false,
         "required": [
           "type",
-          "section",
-          "hidden"
+          "section"
         ]
       }
     },
@@ -121,54 +150,177 @@
         },
         "signoff": {
           "type": "string"
+        },
+        "skipGitHubRelease": {
+          "type": "boolean"
         }
       },
-      "additionalProperties": false,
-      "required": [
-        "fork",
-        "draft",
-        "prerelease",
-        "skip-github-release",
-        "signoff"
-      ]
+      "additionalProperties": false
     },
     "extra-files": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
     },
     "release-search-depth": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 1
     },
     "commit-search-depth": {
-      "type": "integer"
+      "type": "integer",
+      "minimum": 1
     },
     "sequential-calls": {
       "type": "boolean"
     },
     "skip-labeling": {
       "type": "boolean"
+    },
+    "$schema": {
+      "type": "string"
+    },
+    "releaseType": {
+      "type": "string",
+      "enum": [
+        "node",
+        "python",
+        "rust",
+        "go",
+        "java",
+        "maven",
+        "php",
+        "ruby",
+        "dart",
+        "simple"
+      ]
+    },
+    "packageName": {
+      "type": "string"
+    },
+    "includeVInTag": {
+      "type": "boolean"
+    },
+    "bumpMinorPreMajor": {
+      "type": "boolean"
+    },
+    "bumpPatchForMinorPreMajor": {
+      "type": "boolean"
+    },
+    "releaseAs": {
+      "type": "string"
+    },
+    "prereleaseType": {
+      "type": "string"
+    },
+    "pullRequest": {
+      "type": "object",
+      "properties": {
+        "title-pattern": {
+          "type": "string"
+        },
+        "header": {
+          "type": "string"
+        },
+        "footer": {
+          "type": "string"
+        },
+        "draft": {
+          "type": "boolean"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "release-label": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "skip-label": {
+          "type": "string"
+        },
+        "date": {
+          "type": "boolean"
+        },
+        "titlePattern": {
+          "type": "string"
+        },
+        "releaseLabel": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "skipLabel": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "changelogPath": {
+      "type": "string"
+    },
+    "changelogType": {
+      "type": "string",
+      "enum": [
+        "default",
+        "github"
+      ]
+    },
+    "changelogHost": {
+      "type": "string"
+    },
+    "changelogSections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "minLength": 1
+          },
+          "section": {
+            "type": "string",
+            "minLength": 1
+          },
+          "hidden": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "section"
+        ]
+      }
+    },
+    "extraFiles": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "releaseSearchDepth": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "commitSearchDepth": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "sequentialCalls": {
+      "type": "boolean"
+    },
+    "skipLabeling": {
+      "type": "boolean"
     }
   },
-  "additionalProperties": false,
-  "required": [
-    "release-type",
-    "package-name",
-    "include-v-in-tag",
-    "versioning",
-    "bump-minor-pre-major",
-    "bump-patch-for-minor-pre-major",
-    "release-as",
-    "prerelease",
-    "prerelease-type",
-    "pull-request",
-    "changelog-path",
-    "changelog-type",
-    "changelog-host",
-    "changelog-sections",
-    "github",
-    "extra-files",
-    "release-search-depth",
-    "commit-search-depth",
-    "sequential-calls",
-    "skip-labeling"
-  ]
+  "additionalProperties": false
 }

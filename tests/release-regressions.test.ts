@@ -98,10 +98,11 @@ describe('release regressions', () => {
 
     it('uses configured versions and tag prefixes in a release PR preview', () => {
         const config = path.join(dir, 'release.yaml');
-        fs.writeFileSync(config, 'release-as: 2.0.0-rc.1\ninclude-v-in-tag: false\n');
+        fs.writeFileSync(config, 'release-as: 2.0.0-rc.1\ninclude-v-in-tag: false\npull-request:\n  title-pattern: "chore(${branch?}): ${version}"\n');
         const preview = runCli('release-pr', '--path', dir, '--owner', 'example', '--repo', 'fixture',
             '--config-path', config, '--dry-run');
         expect(preview).toContain('release-my-work--branches--main');
+        expect(preview).toContain('chore(main): 2.0.0-rc.1');
         expect(preview).toContain('`2.0.0-rc.1`');
         expect(preview).not.toContain('`v2.0.0-rc.1`');
     });
