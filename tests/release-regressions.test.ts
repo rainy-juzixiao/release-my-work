@@ -70,7 +70,7 @@ describe('release regressions', () => {
     it('does not modify files, commits, or tags in dry-run mode', () => {
         const head = git('rev-parse', 'HEAD');
         const pkg = fs.readFileSync(path.join(dir, 'package.json'), 'utf8');
-        for (const command of ['bump', 'auto']) {
+        for (const command of ['bump', 'auto', 'pr', 'release-pr']) {
             runCli(command, '--path', dir, '--dry-run');
         }
         expect(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).toBe(pkg);

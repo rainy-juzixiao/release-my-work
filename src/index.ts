@@ -65,6 +65,7 @@ program
 program
     .command('pr')
     .description('Create a GitHub Pull Request for the release')
+    .option('--dry-run', 'Preview the release PR without making changes')
     .option('-o, --owner <owner>', 'GitHub repository owner (parsed from git remote if omitted)')
     .option('-r, --repo <repo>', 'GitHub repo name (parsed from git remote if omitted)')
     .option('-c, --config-path <path>', 'Path to config file')
